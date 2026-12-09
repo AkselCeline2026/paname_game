@@ -317,3 +317,84 @@ export function saveGarageData(data: GarageSaveData): void {
     // ignore quota errors
   }
 }
+
+export const UPGRADE_MAX_LEVEL = 3;
+
+export function getUpgradeCost(currentLevel: number): number {
+  return (currentLevel + 1) * 600;
+}
+
+export interface GaragePurchaseRecommendation {
+  kind: 'vehicle' | 'upgrade';
+  id: string;
+  title: string;
+  subtitle: string;
+  price: number;
+}
+
+const UPGRADE_META: {
+  id: 'speed' | 'nitro' | 'armor';
+  title: string;
+  subtitle: string;
+}[] = [
+  {
+    id: 'speed',
+    title: 'Moteur & Vitesse Max',
+    subtitle: '+10 % de pointe et accélération sur vos véhicules',
+  },
+  {
+    id: 'armor',
+    title: 'Châssis Renforcé',
+    subtitle: '-18 % de dégâts aux chocs et barrages',
+  },
+  {
+    id: 'nitro',
+    title: 'Injection Nitro',
+    subtitle: 'Recharge accélérée du boost sur les grands axes',
+  },
+];
+
+/**
+ * Computes a real purchasable vehicle or upgrade based on current cash, unlocked vehicles,
+ * and garage upgrade progression rules. Returns null if nothing can be bought right now.
+ */
+export function getAffordableGarageRecommendation(
+  garage: GarageSaveData
+): GaragePurchaseRecommendation | null {
+  const affordableVehicles = GARAGE_CATALOG.filter(
+    (entry) => !garage.unlockedVehicles.includes(entry.id) && garage.cash >= entry.price
+  ).sort((a, b) => b.price - a.price);
+
+  if (affordableVehicles.length > 0) {
+    const v = affordableVehicles[0];
+    return {
+      kind: 'vehicle',
+      id: v.id,
+      title: v.name,
+      subtitle: `${v.category} · ${v.tagline}`,
+      price: v.price,
+    };
+  }
+
+  const affordableUpgrades = UPGRADE_META.map((meta) => {
+    const level = garage.upgrades[meta.id];
+    const price = getUpgradeCost(level);
+    return { meta, level, price };
+  })
+    .filter((u) => u.level < UPGRADE_MAX_LEVEL && garage.cash >= u.price)
+    .sort((a, b) => a.price - b.price);
+
+  if (affordableUpgrades.length > 0) {
+    const chosen = affordableUpgrades[0];
+    return {
+      kind: 'upgrade',
+      id: chosen.meta.id,
+      title: `${chosen.meta.title} (Niv. ${chosen.level + 1}/${UPGRADE_MAX_LEVEL})`,
+      subtitle: chosen.meta.subtitle,
+      price: chosen.price,
+    };
+  }
+
+  return null;
+}
+

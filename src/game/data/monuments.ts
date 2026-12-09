@@ -256,11 +256,11 @@ export const MISSIONS: MissionDefinition[] = [
     startPos: [-88, 0, 82],
     steps: [
       {
-        label: 'Enfourchez le Scooter Paname garé devant vous (F)',
+        label: 'Enfourchez le Scooter Paname garé devant vous',
         target: [-88, 0, 79],
         radius: 4.5,
         requireVehicleMount: true,
-        controlHint: 'Approchez du scooter vert et appuyez sur F pour monter',
+        controlHint: 'Touchez « Monter » (ou appuyez sur F) pour enfourcher le scooter vert',
         narrativeLine:
           'Marcel (Le Zinc) : « Petit, j’ai un pli urgent pour la Tour Eiffel. Prends le scoot devant toi ! »',
       },
@@ -268,7 +268,7 @@ export const MISSIONS: MissionDefinition[] = [
         label: 'Récupérez le colis au Bistrot Le Zinc',
         target: [-66, 0, 62],
         radius: 8,
-        controlHint: 'Z / Flèche Haut : Gaz · Q / D : Tourner · S : Freiner',
+        controlHint: 'Utilisez GAZ / ← → (ou ZQSD) jusqu’au bistrot Le Zinc de Marcel',
         narrativeLine:
           'Marcel : « Attrape le colis sur le comptoir extérieur et file vers la Dame de Fer ! »',
       },
@@ -276,7 +276,7 @@ export const MISSIONS: MissionDefinition[] = [
         label: 'Livrez le pli sous l’arche de la Tour Eiffel',
         target: [-88, 0, 56],
         radius: 11,
-        controlHint: 'Shift : Nitro · Espace : Frein à main · Suivez la colonne bleue',
+        controlHint: 'Suivez le tracé lumineux bleu jusqu’à l’arche · Nitro (Shift / bouton NITRO)',
         narrativeLine:
           'Client Eiffel : « Pile à l’heure ! Tu vas vite te faire un nom comme coursier à Paname. »',
       },
@@ -825,6 +825,23 @@ export const RADIO_SATIRE_LINES: string[] = [
   'Info Trafic : Évitez la place de l’Étoile, douze avenues et zéro priorité respectée.',
   'Flash Grève : Circulation alternée : seuls les véhicules bleus, blancs ou rouges roulent.',
 ];
+
+export function computeMissionDurationRange(
+  missions: MissionDefinition[]
+): { minSec: number; maxSec: number; label: string } {
+  if (missions.length === 0) {
+    return { minSec: 0, maxSec: 0, label: '0 s' };
+  }
+  let minSec = Infinity;
+  let maxSec = -Infinity;
+  for (const m of missions) {
+    if (m.timeLimitSec < minSec) minSec = m.timeLimitSec;
+    if (m.timeLimitSec > maxSec) maxSec = m.timeLimitSec;
+  }
+  const label = minSec === maxSec ? `${minSec} s` : `${minSec} à ${maxSec} s`;
+  return { minSec, maxSec, label };
+}
+
 
 
 

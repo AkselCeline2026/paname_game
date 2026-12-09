@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { FirstDeliveryModal } from './components/FirstDeliveryModal';
 import { GameHud } from './components/GameHud';
 import { GarageModal } from './components/GarageModal';
 import { MonumentCodexModal } from './components/MonumentCodexModal';
@@ -14,6 +15,7 @@ import { CameraMode, HudSnapshot, MonumentId, TimeOfDay } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'title',
+  sceneStatus: 'loading',
   currentDistrict: 'Champ-de-Mars · VIIe',
   nearbyMonumentId: null,
   nearbyVehicleName: null,
@@ -34,6 +36,7 @@ const INITIAL_HUD: HudSnapshot = {
   activeMissionTimer: 0,
   activeChallengeProgress: null,
   suggestGarageUpgrade: false,
+  introCompletionSummary: null,
   timeOfDay: 'golden',
   cameraMode: 'third-person',
   inspectingMonumentId: null,
@@ -75,12 +78,16 @@ export default function App() {
   const soundRef = useRef<SoundEngine | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const victoryShownRef = useRef(false);
+  const modalReturnPhaseRef = useRef<'title' | 'playing'>('title');
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [muted, setMuted] = useState(false);
-  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [dockCollapsed, setDockCollapsed] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
   const [codexMonumentId, setCodexMonumentId] = useState<MonumentId | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
+  const [blockedTitleActionMsg, setBlockedTitleActionMsg] = useState<string | null>(null);
   const [adContext, setAdContext] = useState<'second-wind' | 'garage-bonus' | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -100,89 +107,120 @@ export default function App() {
     const sound = new SoundEngine();
     soundRef.current = sound;
 
-    const engine = new ParisEngine(mount, sound, {
-      onHudUpdate: (snapshot) => {
-        setHud(snapshot);
-        if (
-          !victoryShownRef.current &&
-          snapshot.discoveredMonuments.length === MONUMENTS.length &&
-          snapshot.completedMissions.length === MISSIONS.length &&
-          snapshot.phase === 'playing'
-        ) {
-          victoryShownRef.current = true;
-          engine.setPhase('victory');
-        }
-      },
-      onMonumentDiscovered: (id) => {
-        const m = MONUMENT_BY_ID[id];
-        if (m) {
-          showToast(`Monument découvert : ${m.name} (+250 €)`);
-        }
-      },
-      onMedallionCollected: (_id, total) => {
-        showToast(`Médaillon recueilli (${total}/18) · +300 €`);
-      },
-      onToast: (msg) => {
-        showToast(msg);
-      },
-      onInteractMonument: (id) => {
-        setCodexMonumentId(id);
-        engine.setPhase('codex');
-      },
-      onToggleCodex: () => {
-        setHud((prev) => {
-          if (prev.phase === 'codex') {
-            engine.setPhase('playing');
-          } else if (prev.phase === 'playing' || prev.phase === 'garage') {
-            setCodexMonumentId(prev.nearbyMonumentId);
-            engine.setPhase('codex');
+    let engine: ParisEngine | null = null;
+    try {
+      engine = new ParisEngine(mount, sound, {
+        onHudUpdate: (snapshot) => {
+          setHud(snapshot);
+          if (snapshot.sceneStatus === 'ready') {
+            setBlockedTitleActionMsg(null);
           }
-          return prev;
-        });
-      },
-      onToggleGarage: () => {
-        setHud((prev) => {
-          if (prev.phase === 'garage') {
-            engine.setPhase('playing');
-          } else if (prev.phase === 'playing' || prev.phase === 'codex') {
-            engine.setPhase('garage');
-          }
-          return prev;
-        });
-      },
-      onTogglePause: () => {
-        setHud((prev) => {
-          if (prev.phase === 'playing') {
-            engine.setPhase('paused');
-          } else if (
-            prev.phase === 'paused' ||
-            prev.phase === 'codex' ||
-            prev.phase === 'garage' ||
-            prev.phase === 'victory'
+          if (
+            !victoryShownRef.current &&
+            snapshot.discoveredMonuments.length === MONUMENTS.length &&
+            snapshot.completedMissions.length === MISSIONS.length &&
+            snapshot.phase === 'playing'
           ) {
-            engine.setPhase('playing');
+            victoryShownRef.current = true;
+            engine?.setPhase('victory');
           }
-          return prev;
-        });
-      },
-      onToggleHud: () => {
-        setDockCollapsed((c) => !c);
-      },
-      onToggleMute: () => {
-        setMuted((prev) => {
-          const next = !prev;
-          sound.setMuted(next);
-          return next;
-        });
-      },
-    });
-    engineRef.current = engine;
+        },
+        onMonumentDiscovered: (id) => {
+          const m = MONUMENT_BY_ID[id];
+          if (m) {
+            showToast(`Monument découvert : ${m.name} (+250 €)`);
+          }
+        },
+        onMedallionCollected: (_id, total) => {
+          showToast(`Médaillon recueilli (${total}/18) · +300 €`);
+        },
+        onToast: (msg) => {
+          showToast(msg);
+        },
+        onInteractMonument: (id) => {
+          modalReturnPhaseRef.current = 'playing';
+          setCodexMonumentId(id);
+          engine?.setPhase('codex');
+        },
+        onToggleCodex: () => {
+          setHud((prev) => {
+            if (prev.phase === 'codex') {
+              const target =
+                prev.sceneStatus !== 'ready' || modalReturnPhaseRef.current === 'title'
+                  ? 'title'
+                  : 'playing';
+              engine?.setPhase(target);
+            } else if (prev.phase === 'playing' || prev.phase === 'garage') {
+              if (prev.phase === 'playing') modalReturnPhaseRef.current = 'playing';
+              setCodexMonumentId(prev.nearbyMonumentId);
+              engine?.setPhase('codex');
+            }
+            return prev;
+          });
+        },
+        onToggleGarage: () => {
+          setHud((prev) => {
+            if (prev.phase === 'garage') {
+              const target =
+                prev.sceneStatus !== 'ready' || modalReturnPhaseRef.current === 'title'
+                  ? 'title'
+                  : 'playing';
+              engine?.setPhase(target);
+            } else if (prev.phase === 'playing' || prev.phase === 'codex') {
+              if (prev.phase === 'playing') modalReturnPhaseRef.current = 'playing';
+              engine?.setPhase('garage');
+            }
+            return prev;
+          });
+        },
+        onTogglePause: () => {
+          setHud((prev) => {
+            if (prev.phase === 'playing') {
+              engine?.setPhase('paused');
+            } else if (
+              prev.phase === 'paused' ||
+              prev.phase === 'codex' ||
+              prev.phase === 'garage' ||
+              prev.phase === 'victory'
+            ) {
+              const target =
+                prev.sceneStatus !== 'ready' || modalReturnPhaseRef.current === 'title'
+                  ? 'title'
+                  : 'playing';
+              engine?.setPhase(target);
+            }
+            return prev;
+          });
+        },
+        onToggleHud: () => {
+          setDockCollapsed((c) => !c);
+        },
+        onToggleMute: () => {
+          setMuted((prev) => {
+            const next = !prev;
+            sound.setMuted(next);
+            return next;
+          });
+        },
+      });
+      engineRef.current = engine;
+    } catch {
+      const msg =
+        'L’initialisation du moteur 3D a échoué sur ce navigateur (WebGL indisponible).';
+      queueMicrotask(() => {
+        setHud((prev) => ({
+          ...prev,
+          sceneStatus: 'unavailable',
+          webglError: msg,
+        }));
+      });
+    }
 
     return () => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
-      engine.dispose();
+      engine?.dispose();
       sound.dispose();
       engineRef.current = null;
       soundRef.current = null;
@@ -190,31 +228,56 @@ export default function App() {
   }, [showToast]);
 
   const handleStartCourierCampaign = () => {
-    engineRef.current?.startCourierCampaign();
+    const ok = engineRef.current?.startCourierCampaign() ?? false;
+    if (!ok) {
+      setBlockedTitleActionMsg(
+        engineRef.current?.getSceneUnavailableReason() ??
+          'Rendu 3D indisponible : impossible de lancer « Premier Colis » sur ce navigateur.'
+      );
+      return;
+    }
+    modalReturnPhaseRef.current = 'playing';
+    setBlockedTitleActionMsg(null);
   };
 
   const handleStartFreeMode = () => {
-    engineRef.current?.startExploring();
+    const ok = engineRef.current?.startExploring() ?? false;
+    if (!ok) {
+      setBlockedTitleActionMsg(
+        engineRef.current?.getSceneUnavailableReason() ??
+          'Rendu 3D indisponible : impossible d’ouvrir le Mode Libre sur ce navigateur.'
+      );
+      return;
+    }
+    modalReturnPhaseRef.current = 'playing';
+    setBlockedTitleActionMsg(null);
   };
 
   const handleStartChallengesMode = () => {
-    engineRef.current?.startExploring();
+    modalReturnPhaseRef.current = 'title';
+    setBlockedTitleActionMsg(null);
     setCodexMonumentId(null);
     engineRef.current?.setPhase('codex');
   };
 
   const handleOpenGarageFromTitle = () => {
-    engineRef.current?.startExploring();
+    modalReturnPhaseRef.current = 'title';
+    setBlockedTitleActionMsg(null);
     engineRef.current?.setPhase('garage');
   };
 
   const handleOpenCodex = (monumentId?: MonumentId) => {
+    modalReturnPhaseRef.current = hud.phase === 'title' ? 'title' : 'playing';
     setCodexMonumentId(monumentId || hud.nearbyMonumentId || null);
     engineRef.current?.setPhase('codex');
   };
 
-  const handleCloseCodex = () => {
-    engineRef.current?.setPhase('playing');
+  const handleCloseModalToPrevious = () => {
+    const target =
+      hud.sceneStatus !== 'ready' || modalReturnPhaseRef.current === 'title'
+        ? 'title'
+        : 'playing';
+    engineRef.current?.setPhase(target);
   };
 
   const handleToggleMute = () => {
@@ -233,12 +296,12 @@ export default function App() {
     engineRef.current?.setCameraMode(mode);
   };
 
-  const handleTeleport = (id: MonumentId) => {
-    engineRef.current?.teleportToMonument(id);
+  const handleTeleport = (id: MonumentId): boolean => {
+    return engineRef.current?.teleportToMonument(id) ?? false;
   };
 
-  const handleInspect = (id: MonumentId) => {
-    engineRef.current?.inspectMonument(id);
+  const handleInspect = (id: MonumentId): boolean => {
+    return engineRef.current?.inspectMonument(id) ?? false;
   };
 
   const handleStopInspection = () => {
@@ -262,20 +325,12 @@ export default function App() {
     <main className="relative w-screen h-screen overflow-hidden bg-[#111318]">
       <div ref={canvasMountRef} className="absolute inset-0 w-full h-full" />
 
-      {hud.webglError && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#14161C] p-6 text-center">
-          <div className="max-w-md rounded-xl border border-white/12 bg-[#1B1E26] p-6">
-            <h2 className="font-display text-2xl font-semibold text-[#F8F5EE]">
-              Rendu 3D indisponible
-            </h2>
-            <p className="mt-2 text-sm text-[#D5CFC2]">{hud.webglError}</p>
-          </div>
-        </div>
-      )}
-
       {hud.phase === 'title' && (
         <TitleScreen
           introCompleted={hud.completedMissions.includes('mission-intro-coursier')}
+          sceneStatus={hud.sceneStatus}
+          sceneError={hud.webglError}
+          blockedActionMessage={blockedTitleActionMsg}
           onStartCourierCampaign={handleStartCourierCampaign}
           onStartFreeMode={handleStartFreeMode}
           onStartChallengesMode={handleStartChallengesMode}
@@ -292,7 +347,10 @@ export default function App() {
           onToggleDock={() => setDockCollapsed((c) => !c)}
           onToggleMute={handleToggleMute}
           onOpenCodex={handleOpenCodex}
-          onOpenGarage={() => engineRef.current?.setPhase('garage')}
+          onOpenGarage={() => {
+            modalReturnPhaseRef.current = 'playing';
+            engineRef.current?.setPhase('garage');
+          }}
           onDismissGarageSuggestion={() => engineRef.current?.dismissGarageSuggestion()}
           onOpenPause={() => engineRef.current?.setPhase('paused')}
           onChangeTime={handleChangeTime}
@@ -310,6 +368,19 @@ export default function App() {
         />
       )}
 
+      {hud.phase === 'playing' && hud.introCompletionSummary && (
+        <FirstDeliveryModal
+          summary={hud.introCompletionSummary}
+          garage={hud.garage}
+          onOpenGarage={() => {
+            modalReturnPhaseRef.current = 'playing';
+            engineRef.current?.dismissIntroCompletionSummary();
+            engineRef.current?.setPhase('garage');
+          }}
+          onContinue={() => engineRef.current?.dismissIntroCompletionSummary()}
+        />
+      )}
+
       {hud.phase === 'dialogue' && hud.activeDialog && (
         <NpcDialogueModal
           dialog={hud.activeDialog}
@@ -321,12 +392,14 @@ export default function App() {
       {hud.phase === 'garage' && (
         <GarageModal
           garage={hud.garage}
-          onClose={() => engineRef.current?.setPhase('playing')}
+          sceneStatus={hud.sceneStatus}
+          sceneError={hud.webglError}
+          onClose={handleCloseModalToPrevious}
           onUnlockVehicle={(kind) => engineRef.current?.unlockGarageVehicle(kind)}
           onSelectVehicle={(kind) => engineRef.current?.selectGarageVehicle(kind)}
           onSelectPaint={(hex) => engineRef.current?.setGaragePaint(hex)}
           onBuyUpgrade={(kind) => engineRef.current?.buyGarageUpgrade(kind)}
-          onDeliverVehicle={() => engineRef.current?.deliverGarageVehicle()}
+          onDeliverVehicle={() => engineRef.current?.deliverGarageVehicle() ?? false}
           onWatchSponsorAd={() => setAdContext('garage-bonus')}
         />
       )}
@@ -334,19 +407,21 @@ export default function App() {
       {hud.phase === 'codex' && (
         <MonumentCodexModal
           initialMonumentId={codexMonumentId}
+          sceneStatus={hud.sceneStatus}
+          sceneError={hud.webglError}
           discoveredMonuments={hud.discoveredMonuments}
           collectedMedallions={hud.collectedMedallions}
           solvedQuizzes={hud.solvedQuizzes}
           completedMissions={hud.completedMissions}
           activeMissionId={hud.activeMissionId}
           records={hud.garage.records}
-          onClose={handleCloseCodex}
+          onClose={handleCloseModalToPrevious}
           onTeleport={handleTeleport}
           onInspect={handleInspect}
           onSolveQuiz={handleSolveQuiz}
           onQuizAttemptSound={(ok) => soundRef.current?.playQuizResult(ok)}
           onStartMission={(id, instantDeploy) =>
-            engineRef.current?.startMission(id, instantDeploy)
+            engineRef.current?.startMission(id, instantDeploy) ?? false
           }
         />
       )}
@@ -365,7 +440,10 @@ export default function App() {
           onSecondWindAd={() => setAdContext('second-wind')}
           onRestart={handleRestart}
           onOpenCodex={() => handleOpenCodex()}
-          onOpenGarage={() => engineRef.current?.setPhase('garage')}
+          onOpenGarage={() => {
+            modalReturnPhaseRef.current = 'playing';
+            engineRef.current?.setPhase('garage');
+          }}
         />
       )}
 

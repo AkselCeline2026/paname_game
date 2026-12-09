@@ -32,7 +32,7 @@ export interface MissionUpdateCallbacks {
   onUpdateCheckpointVisual: () => void;
   onSpawnBurst: (x: number, y: number, z: number, colorHex: number, count: number) => void;
   onToast: (msg: string) => void;
-  onIntroCompleted?: () => void;
+  onIntroCompleted?: (rewardCash: number) => void;
 }
 
 export function computeChallengeCompletionScore(
@@ -154,9 +154,9 @@ export function updateWantedAndMissionsState(
     cb.onUpdateCheckpointVisual();
     cb.sound.playMissionComplete();
     if (mission.isIntro) {
-      cb.onIntroCompleted?.();
+      cb.onIntroCompleted?.(totalReward);
       cb.onToast(
-        `Première livraison réussie ! +${totalReward} € · Passez au Garage (B) pour améliorer votre monture !`
+        `Première livraison réussie ! +${totalReward} € · Passez au Garage pour améliorer votre monture !`
       );
     } else {
       cb.onToast(`Défi réussi : ${mission.title} ! +${totalReward} € (Score ${score})`);

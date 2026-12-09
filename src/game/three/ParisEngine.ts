@@ -24,9 +24,11 @@ import {
   GarageSaveData,
   GarageVehicleKind,
   HudSnapshot,
+  IntroCompletionSummary,
   MetroStationDefinition,
   MonumentId,
   RadioStationId,
+  SceneStatus,
   TimeOfDay,
   VehicleKind,
 } from '../types';
@@ -129,6 +131,7 @@ export class ParisEngine {
   private camera: THREE.PerspectiveCamera | null = null;
   private isSoftwareGl = false;
   private webglReady = false;
+  private sceneStatus: SceneStatus = 'loading';
   private webglErrorMessage: string | null = null;
 
   private textures: ParisTextures | null = null;
@@ -235,6 +238,7 @@ export class ParisEngine {
   private nearbyMissionId: string | null = null;
   private nearbyMetro: MetroStationDefinition | null = null;
   private suggestGarageUpgrade = false;
+  private introCompletionSummary: IntroCompletionSummary | null = null;
 
   // Persistent Progression Sets (hydrated from garageSave.progress)
   private discovered = new Set<MonumentId>(this.garageSave.progress.discoveredMonuments);
@@ -286,12 +290,14 @@ export class ParisEngine {
 
     this.initRendererAndScene();
     if (!this.webglReady) {
+      this.sceneStatus = 'unavailable';
       this.emitHudSnapshot(
         this.webglErrorMessage ?? 'WebGL n’est pas disponible sur ce navigateur.'
       );
       return;
     }
 
+    this.sceneStatus = 'ready';
     this.bindEvents();
     this.sound.setRadioStation(this.radioStation);
     this.emitHudSnapshot();
@@ -315,6 +321,7 @@ export class ParisEngine {
   }
 
   private initRendererAndScene() {
+    this.sceneStatus = 'loading';
     this.isSoftwareGl = this.detectSoftwareGl();
 
     try {
@@ -524,9 +531,12 @@ export class ParisEngine {
         this.renderer.compile(this.scene, this.camera);
       }
       this.webglReady = true;
+      this.sceneStatus = 'ready';
+      this.webglErrorMessage = null;
     } catch {
       this.webglReady = false;
-      this.webglErrorMessage = 'WebGL n’est pas disponible sur ce navigateur.';
+      this.sceneStatus = 'unavailable';
+      this.webglErrorMessage = 'WebGL n’est pas disponible sur ce navigateur (rendu 3D désactivé).';
       this.cleanupFailedInit();
     }
   }
@@ -664,11 +674,15 @@ export class ParisEngine {
     e.preventDefault();
     cancelAnimationFrame(this.frameId);
     window.clearTimeout(this.frameId);
-    this.emitHudSnapshot('Le contexte graphique WebGL a été interrompu.');
+    this.sceneStatus = 'unavailable';
+    this.webglErrorMessage = 'Le contexte graphique WebGL a été interrompu.';
+    this.emitHudSnapshot(this.webglErrorMessage);
   };
 
   private onContextRestored = () => {
     if (!this.webglReady) return;
+    this.sceneStatus = 'ready';
+    this.webglErrorMessage = null;
     this.emitHudSnapshot(null);
     this.clock.start();
     this.tick();
@@ -1222,9 +1236,24 @@ export class ParisEngine {
     saveGarageData(this.garageSave);
   }
 
-  public startMission(missionId: string, instantDeploy = false) {
+  public isSceneReady(): boolean {
+    return (
+      this.sceneStatus === 'ready' &&
+      this.webglReady &&
+      Boolean(this.scene && this.camera && this.renderer && this.player)
+    );
+  }
+
+  public getSceneUnavailableReason(): string {
+    if (this.sceneStatus === 'loading') {
+      return 'La scène 3D est encore en cours de chargement.';
+    }
+    return this.webglErrorMessage ?? 'Le rendu 3D WebGL est indisponible sur ce navigateur.';
+  }
+
+  public startMission(missionId: string, instantDeploy = false): boolean {
     const mission = MISSIONS.find((m) => m.id === missionId);
-    if (!mission || !this.scene || !this.player) return;
+    if (!mission || !this.isSceneReady() || !this.scene || !this.player) return false;
     this.sound.unlockAudio();
     this.activeMissionId = mission.id;
     this.activeMissionStepIndex = 0;
@@ -1234,6 +1263,7 @@ export class ParisEngine {
     this.drvState.challengeDriftScore = 0;
     this.challengeEvadeClock = 0;
     this.secondWindUsedInRun = false;
+    this.introCompletionSummary = null;
     this.insideBuilding = null;
 
     const currentRef = this.activeVehicle ? this.activeVehicle.pos : this.footState.playerPos;
@@ -1292,6 +1322,7 @@ export class ParisEngine {
     this.updateMissionCheckpointVisual();
     this.callbacks.onToast(`Défi lancé : ${mission.title}`);
     this.emitHudSnapshot();
+    return true;
   }
 
   private updateMissionCheckpointVisual() {
@@ -1373,9 +1404,12 @@ export class ParisEngine {
     this.emitHudSnapshot();
   }
 
-  public deliverGarageVehicle() {
+  public deliverGarageVehicle(): boolean {
     const kind = this.garageSave.selectedVehicle;
-    if (!this.garageSave.unlockedVehicles.includes(kind) || !this.scene || !this.player) return;
+    if (!this.isSceneReady() || !this.garageSave.unlockedVehicles.includes(kind) || !this.scene || !this.player) {
+      return false;
+    }
+    this.introCompletionSummary = null;
     this.insideBuilding = null;
     const refPos = this.activeVehicle ? this.activeVehicle.pos : this.footState.playerPos;
     const sx = THREE.MathUtils.clamp(refPos.x + 3.2, -165, 165);
@@ -1416,6 +1450,7 @@ export class ParisEngine {
     this.spawnBurst(sx, sy + 1, sz, 0xe7b85a, 24);
     this.callbacks.onToast(`${veh.name} livré et prêt à rouler !`);
     this.emitHudSnapshot();
+    return true;
   }
 
   public reviveInPlace() {
@@ -1462,24 +1497,33 @@ export class ParisEngine {
 
   // --- Public Navigation / Reset API ---
 
-  public startCourierCampaign() {
+  public startCourierCampaign(): boolean {
+    if (!this.isSceneReady()) {
+      this.emitHudSnapshot();
+      return false;
+    }
     this.sound.unlockAudio();
     this.sound.setRadioStation(this.radioStation);
     this.phase = 'playing';
     this.inspectingMonumentId = null;
     if (!this.completedMissions.has('mission-intro-coursier') && !this.activeMissionId) {
-      this.startMission('mission-intro-coursier', true);
-      return;
+      return this.startMission('mission-intro-coursier', true);
     }
     this.emitHudSnapshot();
+    return true;
   }
 
-  public startExploring() {
+  public startExploring(): boolean {
+    if (!this.isSceneReady()) {
+      this.emitHudSnapshot();
+      return false;
+    }
     this.sound.unlockAudio();
     this.sound.setRadioStation(this.radioStation);
     this.phase = 'playing';
     this.inspectingMonumentId = null;
     this.emitHudSnapshot();
+    return true;
   }
 
   public dismissGarageSuggestion() {
@@ -1487,10 +1531,22 @@ export class ParisEngine {
     this.emitHudSnapshot();
   }
 
-  public setPhase(phase: GamePhase) {
+  public dismissIntroCompletionSummary() {
+    this.introCompletionSummary = null;
+    this.emitHudSnapshot();
+  }
+
+  public setPhase(phase: GamePhase): boolean {
+    const requires3DScene =
+      phase === 'playing' || phase === 'dialogue' || phase === 'busted' || phase === 'victory';
+    if (requires3DScene && !this.isSceneReady()) {
+      this.emitHudSnapshot();
+      return false;
+    }
     this.phase = phase;
     if (phase === 'garage') {
       this.suggestGarageUpgrade = false;
+      this.introCompletionSummary = null;
     }
     if (phase === 'playing') {
       this.sound.unlockAudio();
@@ -1500,6 +1556,7 @@ export class ParisEngine {
       this.sound.stopSpeech();
     }
     this.emitHudSnapshot();
+    return true;
   }
 
   public setTimeOfDay(tod: TimeOfDay) {
@@ -1513,11 +1570,16 @@ export class ParisEngine {
     this.emitHudSnapshot();
   }
 
-  public inspectMonument(id: MonumentId) {
+  public inspectMonument(id: MonumentId): boolean {
+    if (!this.isSceneReady()) {
+      this.emitHudSnapshot();
+      return false;
+    }
     this.inspectingMonumentId = id;
     this.inspectOrbitAngle = 0.6;
     this.phase = 'playing';
     this.emitHudSnapshot();
+    return true;
   }
 
   public stopInspection() {
@@ -1525,9 +1587,13 @@ export class ParisEngine {
     this.emitHudSnapshot();
   }
 
-  public teleportToMonument(id: MonumentId) {
+  public teleportToMonument(id: MonumentId): boolean {
+    if (!this.isSceneReady()) {
+      this.emitHudSnapshot();
+      return false;
+    }
     const m = MONUMENT_BY_ID[id];
-    if (!m) return;
+    if (!m) return false;
     this.inspectingMonumentId = null;
     const tx = m.position[0] + m.spawnOffset[0];
     const tz = m.position[2] + m.spawnOffset[2];
@@ -1548,6 +1614,7 @@ export class ParisEngine {
 
     this.spawnBurst(tx, ty + 1.5, tz, 0xffd25a, 18);
     this.emitHudSnapshot();
+    return true;
   }
 
   public markQuizSolved(id: MonumentId) {
@@ -1610,6 +1677,7 @@ export class ParisEngine {
     this.activeDialog = null;
     this.chatterState.text = null;
     this.suggestGarageUpgrade = false;
+    this.introCompletionSummary = null;
     this.updateMissionCheckpointVisual();
     this.drvState.wantedStars = 0;
     this.drvState.wantedEvadeTimer = 0;
@@ -1736,7 +1804,12 @@ export class ParisEngine {
           dt
         );
       } else {
-        if (this.activeVehicle) {
+        if (this.introCompletionSummary) {
+          if (this.activeVehicle) {
+            this.activeVehicle.speed = THREE.MathUtils.damp(this.activeVehicle.speed, 0, 8, dt);
+          }
+          this.sound.updateEngineHum(false, 0);
+        } else if (this.activeVehicle) {
           updateDrivenVehicleState(
             this.drvState,
             {
@@ -1880,8 +1953,21 @@ export class ParisEngine {
             onUpdateCheckpointVisual: () => this.updateMissionCheckpointVisual(),
             onSpawnBurst: (x, y, z, col, count) => this.spawnBurst(x, y, z, col, count),
             onToast: (msg) => this.callbacks.onToast(msg),
-            onIntroCompleted: () => {
+            onIntroCompleted: (rewardCash) => {
               this.suggestGarageUpgrade = true;
+              const eiffelMed = MEDALLIONS.find(
+                (m) => m.monumentId === 'eiffel' && !this.collected.has(m.id)
+              );
+              this.introCompletionSummary = {
+                missionTitle: 'Premier Colis à Paname',
+                rewardCash,
+                newBalance: this.cash,
+                nearbyEiffelMedallionId: eiffelMed?.id ?? null,
+                nearbyEiffelMedallionHint: eiffelMed?.hint ?? null,
+              };
+              this.heldKeys.clear();
+              this.sound.updateEngineHum(false, 0);
+              this.emitHudSnapshot();
             },
           },
           dt
@@ -2169,7 +2255,7 @@ export class ParisEngine {
       const dx = pos.x - med.position[0];
       const dy = pos.y + 1.0 - med.position[1];
       const dz = pos.z - med.position[2];
-      if (dx * dx + dy * dy + dz * dz < 8.5) {
+      if (dx * dx + dy * dy + dz * dz < 12.0) {
         this.collected.add(med.id);
         this.persistProgress();
         this.addCash(300);
@@ -2182,7 +2268,7 @@ export class ParisEngine {
     }
   }
 
-  private emitHudSnapshot(webglError: string | null = null) {
+  private emitHudSnapshot(webglError?: string | null) {
     const pos = this.insideBuilding
       ? new THREE.Vector3(
           this.insideBuilding.doorPosition[0],
@@ -2203,6 +2289,9 @@ export class ParisEngine {
           activeMissionId: this.activeMissionId,
           activeMissionStepIndex: this.activeMissionStepIndex,
           completedMissions: this.completedMissions,
+          playerX: pos.x,
+          playerZ: pos.z,
+          collectedMedallions: this.collected,
         })
       : [];
 
@@ -2224,6 +2313,7 @@ export class ParisEngine {
 
     this.callbacks.onHudUpdate({
       phase: this.phase,
+      sceneStatus: this.sceneStatus,
       currentDistrict: this.insideBuilding
         ? this.insideBuilding.name
         : resolveDistrictName(pos.x, pos.z),
@@ -2259,6 +2349,7 @@ export class ParisEngine {
           }
         : null,
       suggestGarageUpgrade: this.suggestGarageUpgrade,
+      introCompletionSummary: this.introCompletionSummary,
       timeOfDay: this.currentTimeOfDay,
       cameraMode: this.cameraMode,
       inspectingMonumentId: this.inspectingMonumentId,
@@ -2307,7 +2398,7 @@ export class ParisEngine {
         },
       },
       blips,
-      webglError,
+      webglError: webglError !== undefined ? webglError : this.webglErrorMessage,
     });
   }
 

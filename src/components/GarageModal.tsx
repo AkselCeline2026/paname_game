@@ -1,16 +1,23 @@
-import React from 'react';
-import { Car, Check, Play, Shield, Sparkles, Video, X, Zap } from 'lucide-react';
-import { GARAGE_CATALOG, PAINT_PALETTE } from '../game/data/persistence';
-import { GarageSaveData, GarageVehicleKind } from '../game/types';
+import React, { useState } from 'react';
+import { AlertTriangle, Car, Check, Play, Shield, Sparkles, Video, X, Zap } from 'lucide-react';
+import {
+  GARAGE_CATALOG,
+  getUpgradeCost,
+  PAINT_PALETTE,
+  UPGRADE_MAX_LEVEL,
+} from '../game/data/persistence';
+import { GarageSaveData, GarageVehicleKind, SceneStatus } from '../game/types';
 
 interface GarageModalProps {
   garage: GarageSaveData;
+  sceneStatus: SceneStatus;
+  sceneError: string | null;
   onClose: () => void;
   onUnlockVehicle: (kind: GarageVehicleKind) => void;
   onSelectVehicle: (kind: GarageVehicleKind) => void;
   onSelectPaint: (colorHex: number) => void;
   onBuyUpgrade: (kind: 'speed' | 'nitro' | 'armor') => void;
-  onDeliverVehicle: () => void;
+  onDeliverVehicle: () => boolean;
   onWatchSponsorAd: () => void;
 }
 
@@ -27,6 +34,8 @@ const RatingDots: React.FC<{ value: number }> = ({ value }) => (
 
 export const GarageModal: React.FC<GarageModalProps> = ({
   garage,
+  sceneStatus,
+  sceneError,
   onClose,
   onUnlockVehicle,
   onSelectVehicle,
@@ -35,6 +44,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
   onDeliverVehicle,
   onWatchSponsorAd,
 }) => {
+  const [deliveryBlockedMsg, setDeliveryBlockedMsg] = useState<string | null>(null);
   const selectedEntry =
     GARAGE_CATALOG.find((c) => c.id === garage.selectedVehicle) || GARAGE_CATALOG[0];
 
@@ -237,8 +247,8 @@ export const GarageModal: React.FC<GarageModalProps> = ({
               </h3>
               <div className="mt-3 space-y-2.5">
                 {upgradeRows.map(({ id, title, desc, level, Icon }) => {
-                  const maxed = level >= 3;
-                  const cost = (level + 1) * 600;
+                  const maxed = level >= UPGRADE_MAX_LEVEL;
+                  const cost = getUpgradeCost(level);
                   const canBuy = !maxed && garage.cash >= cost;
                   return (
                     <div
@@ -280,18 +290,43 @@ export const GarageModal: React.FC<GarageModalProps> = ({
         </div>
 
         {/* Footer CTA */}
-        <div className="px-6 py-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 bg-[#12141A]">
-          <span className="text-xs text-[#B9B2A4]">
-            Faites livrer votre véhicule personnalisé juste à côté de vous dans Paris.
-          </span>
-          <button
-            type="button"
-            onClick={onDeliverVehicle}
-            className="cursor-pointer flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#E7B85A] hover:bg-[#f0c770] text-[#14161C] text-sm font-semibold transition-colors whitespace-nowrap"
-          >
-            <Play className="w-4 h-4" />
-            <span>Livrer et conduire : {selectedEntry.name}</span>
-          </button>
+        <div className="px-6 py-4 border-t border-white/10 flex flex-col gap-2 bg-[#12141A]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-[#B9B2A4]">
+              {sceneStatus === 'ready'
+                ? 'Faites livrer votre véhicule personnalisé juste à côté de vous dans Paris.'
+                : 'Consultation, achats et améliorations disponibles ; la livraison en ville nécessite WebGL.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (sceneStatus !== 'ready' || !onDeliverVehicle()) {
+                  setDeliveryBlockedMsg(
+                    sceneStatus === 'loading'
+                      ? 'La scène 3D termine son chargement. Réessayez dans un instant.'
+                      : sceneError ??
+                          'Livraison 3D indisponible sans WebGL — votre sélection et vos achats restent enregistrés.'
+                  );
+                  return;
+                }
+                setDeliveryBlockedMsg(null);
+              }}
+              className={`cursor-pointer flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap ${
+                sceneStatus === 'ready'
+                  ? 'bg-[#E7B85A] hover:bg-[#f0c770] text-[#14161C]'
+                  : 'bg-[#E7B85A]/45 text-[#14161C]/80 border border-[#E7B85A]/40'
+              }`}
+            >
+              <Play className="w-4 h-4" />
+              <span>Livrer et conduire : {selectedEntry.name}</span>
+            </button>
+          </div>
+          {deliveryBlockedMsg && (
+            <p role="alert" className="text-xs text-rose-300 flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>{deliveryBlockedMsg}</span>
+            </p>
+          )}
         </div>
       </div>
     </div>

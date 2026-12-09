@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,6 +12,7 @@ import {
   Moon,
   Pause,
   Radio,
+  Sparkles,
   Sun,
   Sunrise,
   Sunset,
@@ -63,6 +64,17 @@ const TIME_OPTIONS: { id: TimeOfDay; label: string; Icon: React.FC<{ className?:
   { id: 'night', label: 'Nuit', Icon: Moon },
 ];
 
+function detectTouchViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  const coarse =
+    typeof window.matchMedia === 'function' &&
+    (window.matchMedia('(pointer: coarse)').matches ||
+      window.matchMedia('(any-pointer: coarse)').matches);
+  const touchPoints =
+    typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+  return coarse || touchPoints || window.innerWidth < 900;
+}
+
 export const GameHud: React.FC<GameHudProps> = ({
   hud,
   muted,
@@ -88,18 +100,25 @@ export const GameHud: React.FC<GameHudProps> = ({
   onTouchControl,
 }) => {
   const [activeTab, setActiveTab] = useState<'voyage' | 'lumiere'>('voyage');
-  const [touchMode, setTouchMode] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
-  });
+  const [touchMode, setTouchMode] = useState<boolean>(detectTouchViewport);
+  const [touchModeManual, setTouchModeManual] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || touchModeManual) return;
+    const onResize = () => setTouchMode(detectTouchViewport());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [touchModeManual]);
 
   const bindTouchKey = (key: TouchControlKey) => ({
     onPointerDown: (e: React.PointerEvent) => {
       e.preventDefault();
+      e.stopPropagation();
       onTouchControl(key, true);
     },
     onPointerUp: (e: React.PointerEvent) => {
       e.preventDefault();
+      e.stopPropagation();
       onTouchControl(key, false);
     },
     onPointerLeave: () => onTouchControl(key, false),
@@ -125,8 +144,13 @@ export const GameHud: React.FC<GameHudProps> = ({
   const radarRadiusPx = 54;
   const radarWorldRange = 120;
 
+  const showEiffelMedallionCue =
+    hud.nearbyMonumentId === 'eiffel' &&
+    !hud.activeMissionId &&
+    !hud.collectedMedallions.includes('med-eiffel-1');
+
   return (
-    <div className="fixed inset-0 z-10 pointer-events-none select-none flex flex-col justify-between p-4 sm:p-5">
+    <div className="fixed inset-0 z-10 pointer-events-none select-none flex flex-col justify-between p-2.5 sm:p-5">
       {/* TOP BAR */}
       <div className="flex items-start justify-between gap-4">
         {/* Top-Left: District, Discovery Progress & Active Mission */}
@@ -269,6 +293,17 @@ export const GameHud: React.FC<GameHudProps> = ({
                 {hud.streetChatter}
               </div>
             )}
+            {showEiffelMedallionCue && !hud.activeMissionLabel && (
+              <div
+                className="px-3 py-1.5 rounded-lg border border-[#E7B85A]/45 text-[11px] leading-snug text-[#F5EAD3] flex items-center gap-1.5"
+                style={{ backgroundColor: 'rgba(17, 19, 24, 0.9)' }}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#E7B85A] shrink-0" />
+                <span>
+                  Lueur dorée sous les piliers Eiffel : un médaillon brille tout près.
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -309,17 +344,22 @@ export const GameHud: React.FC<GameHudProps> = ({
 
             <button
               type="button"
-              onClick={() => setTouchMode((t) => !t)}
+              onClick={() => {
+                setTouchModeManual(true);
+                setTouchMode((t) => !t);
+              }}
               title="Afficher / masquer les commandes tactiles mobile"
               aria-label="Commandes tactiles"
-              className={`cursor-pointer p-2 rounded-lg border transition-colors shrink-0 ${
+              aria-pressed={touchMode}
+              className={`cursor-pointer flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-medium transition-colors shrink-0 ${
                 touchMode
                   ? 'border-[#E7B85A] text-[#E7B85A]'
                   : 'border-white/12 text-[#A9A295] hover:border-[#E7B85A]/60 hover:text-[#F6F3EC]'
               }`}
               style={{ backgroundColor: 'rgba(17, 19, 24, 0.88)' }}
             >
-              <Gamepad2 className="w-4 h-4" />
+              <Gamepad2 className="w-4 h-4 shrink-0" />
+              <span className="hidden xs:inline sm:inline">Tactile</span>
             </button>
 
             <button
@@ -420,103 +460,146 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       </div>
 
+      {/* Mobile Toast (compact, non-blocking) */}
+      {toastText && (
+        <div className="md:hidden self-center px-3.5 py-1.5 rounded-lg border border-[#E7B85A]/55 bg-[#111318]/92 text-xs font-medium text-[#F8F5EE] text-center max-w-[90vw] shadow-lg">
+          {toastText}
+        </div>
+      )}
+
       {/* BOTTOM AREA */}
-      <div className="flex items-end justify-between gap-4">
-        {/* Bottom-Left: Circular Paris Radar Minimap */}
-        <div
-          className="hidden sm:flex flex-col items-center p-1.5 rounded-full border border-white/16 shadow-xl"
-          style={{ backgroundColor: 'rgba(15, 18, 24, 0.9)' }}
-        >
-          <svg
-            width={radarRadiusPx * 2}
-            height={radarRadiusPx * 2}
-            viewBox={`${-radarRadiusPx} ${-radarRadiusPx} ${radarRadiusPx * 2} ${radarRadiusPx * 2}`}
-            aria-label="Radar de Paris"
+      <div className="flex items-end justify-between gap-2 sm:gap-4">
+        {/* Bottom-Left: Touch Steering (above radar) + Circular Paris Radar Minimap */}
+        <div className="flex flex-col items-start gap-2 shrink-0">
+          {touchMode && (
+            <div
+              className="pointer-events-auto touch-none flex items-center gap-1.5"
+              aria-label="Direction tactile"
+            >
+              <button
+                type="button"
+                aria-label="Tourner à gauche"
+                {...bindTouchKey('left')}
+                className="cursor-pointer w-11 h-11 sm:w-12 sm:h-12 rounded-xl border border-white/25 bg-[#141822]/92 active:bg-[#E7B85A] active:text-[#14161C] text-[#F8F5EE] flex items-center justify-center shadow-lg select-none"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Tourner à droite"
+                {...bindTouchKey('right')}
+                className="cursor-pointer w-11 h-11 sm:w-12 sm:h-12 rounded-xl border border-white/25 bg-[#141822]/92 active:bg-[#E7B85A] active:text-[#14161C] text-[#F8F5EE] flex items-center justify-center shadow-lg select-none"
+              >
+                <ArrowRight className="w-5 h-5" />
+              </button>
+            </div>
+          )}
+
+          <div
+            className="flex flex-col items-center p-1 sm:p-1.5 rounded-full border border-white/16 shadow-xl"
+            style={{ backgroundColor: 'rgba(15, 18, 24, 0.9)' }}
           >
-            <circle cx="0" cy="0" r={radarRadiusPx - 1} fill="#161A23" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
-            {/* Crosshair */}
-            <line x1={-radarRadiusPx} y1="0" x2={radarRadiusPx} y2="0" stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
-            <line x1="0" y1={-radarRadiusPx} x2="0" y2={radarRadiusPx} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+            <svg
+              className="w-[84px] h-[84px] sm:w-[108px] sm:h-[108px]"
+              viewBox={`${-radarRadiusPx} ${-radarRadiusPx} ${radarRadiusPx * 2} ${radarRadiusPx * 2}`}
+              aria-label="Radar de Paris"
+            >
+              <circle cx="0" cy="0" r={radarRadiusPx - 1} fill="#161A23" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
+              {/* Crosshair */}
+              <line x1={-radarRadiusPx} y1="0" x2={radarRadiusPx} y2="0" stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+              <line x1="0" y1={-radarRadiusPx} x2="0" y2={radarRadiusPx} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
 
-            {/* Blips */}
-            {hud.blips.map((b, idx) => {
-              const rx = ((b.x - hud.playerX) / radarWorldRange) * radarRadiusPx;
-              const rz = ((b.z - hud.playerZ) / radarWorldRange) * radarRadiusPx;
-              const d = Math.hypot(rx, rz);
-              const clampedScale = d > radarRadiusPx - 5 ? (radarRadiusPx - 5) / d : 1;
-              const px = rx * clampedScale;
-              const pz = rz * clampedScale;
+              {/* Blips */}
+              {hud.blips.map((b, idx) => {
+                const rx = ((b.x - hud.playerX) / radarWorldRange) * radarRadiusPx;
+                const rz = ((b.z - hud.playerZ) / radarWorldRange) * radarRadiusPx;
+                const d = Math.hypot(rx, rz);
+                const clampedScale = d > radarRadiusPx - 5 ? (radarRadiusPx - 5) / d : 1;
+                const px = rx * clampedScale;
+                const pz = rz * clampedScale;
 
-              if (b.kind === 'monument') {
-                return <circle key={`m-${idx}`} cx={px} cy={pz} r="3" fill="#E7B85A" />;
-              }
-              if (b.kind === 'mission') {
-                return <rect key={`ms-${idx}`} x={px - 3} y={pz - 3} width="6" height="6" fill="#38bdf8" />;
-              }
-              if (b.kind === 'police') {
-                return <circle key={`p-${idx}`} cx={px} cy={pz} r="3.2" fill="#EF4444" stroke="#3B82F6" strokeWidth="1.2" />;
-              }
-              if (b.kind === 'roadblock') {
-                return (
-                  <polygon
-                    key={`rb-${idx}`}
-                    points={`${px},${pz - 4} ${px + 4},${pz} ${px},${pz + 4} ${px - 4},${pz}`}
-                    fill="#F97316"
-                    stroke="#FEF3C7"
-                    strokeWidth="0.8"
-                  />
-                );
-              }
-              if (b.kind === 'helicopter') {
-                return (
-                  <g key={`hl-${idx}`} transform={`translate(${px}, ${pz})`}>
-                    <circle cx="0" cy="0" r="4.8" fill="none" stroke="#EF4444" strokeWidth="1.2" />
-                    <line x1="-4" y1="-4" x2="4" y2="4" stroke="#FCA5A5" strokeWidth="1.2" />
-                    <line x1="4" y1="-4" x2="-4" y2="4" stroke="#FCA5A5" strokeWidth="1.2" />
-                  </g>
-                );
-              }
-              if (b.kind === 'garage') {
-                return <circle key={`g-${idx}`} cx={px} cy={pz} r="2.6" fill="#22D3EE" />;
-              }
-              if (b.kind === 'metro') {
-                return (
-                  <g key={`mt-${idx}`} transform={`translate(${px}, ${pz})`}>
-                    <circle cx="0" cy="0" r="3.6" fill="#10B981" stroke="#F8F5EE" strokeWidth="0.9" />
-                  </g>
-                );
-              }
-              if (b.kind === 'velib') {
-                return <circle key={`vb-${idx}`} cx={px} cy={pz} r="2.6" fill="#2DD4BF" />;
-              }
-              if (b.kind === 'building') {
-                return <rect key={`bd-${idx}`} x={px - 2.6} y={pz - 2.6} width="5.2" height="5.2" fill="#F472B6" />;
-              }
-              if (b.kind === 'radar') {
-                return (
-                  <circle
-                    key={`rd-${idx}`}
-                    cx={px}
-                    cy={pz}
-                    r="2.8"
-                    fill="#FBBF24"
-                    stroke="#14161C"
-                    strokeWidth="0.9"
-                  />
-                );
-              }
-              return <circle key={`v-${idx}`} cx={px} cy={pz} r="1.7" fill="rgba(255,255,255,0.45)" />;
-            })}
+                if (b.kind === 'monument') {
+                  return <circle key={`m-${idx}`} cx={px} cy={pz} r="3" fill="#E7B85A" />;
+                }
+                if (b.kind === 'medallion') {
+                  return (
+                    <polygon
+                      key={`md-${idx}`}
+                      points={`${px},${pz - 3.6} ${px + 3.6},${pz} ${px},${pz + 3.6} ${px - 3.6},${pz}`}
+                      fill="#FDE68A"
+                      stroke="#D97706"
+                      strokeWidth="0.9"
+                    />
+                  );
+                }
+                if (b.kind === 'mission') {
+                  return <rect key={`ms-${idx}`} x={px - 3} y={pz - 3} width="6" height="6" fill="#38bdf8" />;
+                }
+                if (b.kind === 'police') {
+                  return <circle key={`p-${idx}`} cx={px} cy={pz} r="3.2" fill="#EF4444" stroke="#3B82F6" strokeWidth="1.2" />;
+                }
+                if (b.kind === 'roadblock') {
+                  return (
+                    <polygon
+                      key={`rb-${idx}`}
+                      points={`${px},${pz - 4} ${px + 4},${pz} ${px},${pz + 4} ${px - 4},${pz}`}
+                      fill="#F97316"
+                      stroke="#FEF3C7"
+                      strokeWidth="0.8"
+                    />
+                  );
+                }
+                if (b.kind === 'helicopter') {
+                  return (
+                    <g key={`hl-${idx}`} transform={`translate(${px}, ${pz})`}>
+                      <circle cx="0" cy="0" r="4.8" fill="none" stroke="#EF4444" strokeWidth="1.2" />
+                      <line x1="-4" y1="-4" x2="4" y2="4" stroke="#FCA5A5" strokeWidth="1.2" />
+                      <line x1="4" y1="-4" x2="-4" y2="4" stroke="#FCA5A5" strokeWidth="1.2" />
+                    </g>
+                  );
+                }
+                if (b.kind === 'garage') {
+                  return <circle key={`g-${idx}`} cx={px} cy={pz} r="2.6" fill="#22D3EE" />;
+                }
+                if (b.kind === 'metro') {
+                  return (
+                    <g key={`mt-${idx}`} transform={`translate(${px}, ${pz})`}>
+                      <circle cx="0" cy="0" r="3.6" fill="#10B981" stroke="#F8F5EE" strokeWidth="0.9" />
+                    </g>
+                  );
+                }
+                if (b.kind === 'velib') {
+                  return <circle key={`vb-${idx}`} cx={px} cy={pz} r="2.6" fill="#2DD4BF" />;
+                }
+                if (b.kind === 'building') {
+                  return <rect key={`bd-${idx}`} x={px - 2.6} y={pz - 2.6} width="5.2" height="5.2" fill="#F472B6" />;
+                }
+                if (b.kind === 'radar') {
+                  return (
+                    <circle
+                      key={`rd-${idx}`}
+                      cx={px}
+                      cy={pz}
+                      r="2.8"
+                      fill="#FBBF24"
+                      stroke="#14161C"
+                      strokeWidth="0.9"
+                    />
+                  );
+                }
+                return <circle key={`v-${idx}`} cx={px} cy={pz} r="1.7" fill="rgba(255,255,255,0.45)" />;
+              })}
 
-            {/* Player Arrow */}
-            <g transform={`rotate(${(-hud.playerHeadingRad * 180) / Math.PI + 180})`}>
-              <polygon points="0,-6 4.5,5 0,2.5 -4.5,5" fill="#F8F5EE" />
-            </g>
-          </svg>
+              {/* Player Arrow */}
+              <g transform={`rotate(${(-hud.playerHeadingRad * 180) / Math.PI + 180})`}>
+                <polygon points="0,-6 4.5,5 0,2.5 -4.5,5" fill="#F8F5EE" />
+              </g>
+            </svg>
+          </div>
         </div>
 
         {/* Bottom-Center: Context Prompts + Collapsible Dock */}
-        <div className="flex-1 flex flex-col items-center gap-2.5">
+        <div className="flex-1 min-w-0 flex flex-col items-center gap-2">
           {inspectingMonument ? (
             <div
               className="pointer-events-auto flex items-center gap-3 px-4 py-2 rounded-lg border border-[#E7B85A]/50 text-xs sm:text-sm text-[#F8F5EE]"
@@ -829,13 +912,13 @@ export const GameHud: React.FC<GameHudProps> = ({
           )}
 
           {touchMode && (
-            <div className="pointer-events-auto touch-none flex items-end gap-2">
+            <div className="pointer-events-auto touch-none flex items-end gap-2" aria-label="Pédales tactiles">
               <div className="flex flex-col gap-1.5">
                 {hud.inVehicle && !hud.inBike && !hud.inBoat && (
                   <button
                     type="button"
                     {...bindTouchKey('nitro')}
-                    className="cursor-pointer px-3 py-2 rounded-lg border border-sky-400/60 bg-[#141822]/90 active:bg-sky-400 active:text-[#14161C] text-xs font-semibold text-sky-200 select-none"
+                    className="cursor-pointer px-3 py-2 rounded-lg border border-sky-400/60 bg-[#141822]/92 active:bg-sky-400 active:text-[#14161C] text-xs font-semibold text-sky-200 select-none"
                   >
                     NITRO
                   </button>
@@ -843,7 +926,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   {...bindTouchKey('brake')}
-                  className="cursor-pointer px-3 py-2 rounded-lg border border-amber-400/50 bg-[#141822]/90 active:bg-amber-400 active:text-[#14161C] text-xs font-semibold text-amber-200 select-none"
+                  className="cursor-pointer px-3 py-2 rounded-lg border border-amber-400/50 bg-[#141822]/92 active:bg-amber-400 active:text-[#14161C] text-xs font-semibold text-amber-200 select-none"
                 >
                   {hud.inVehicle ? 'DRIFT' : 'SAUT'}
                 </button>
@@ -852,14 +935,14 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   {...bindTouchKey('forward')}
-                  className="cursor-pointer px-4 py-3 rounded-lg border border-emerald-400/60 bg-[#141822]/90 active:bg-emerald-400 active:text-[#14161C] text-xs font-semibold text-emerald-200 select-none"
+                  className="cursor-pointer px-4 py-3 rounded-lg border border-emerald-400/60 bg-[#141822]/92 active:bg-emerald-400 active:text-[#14161C] text-xs font-semibold text-emerald-200 select-none"
                 >
                   GAZ
                 </button>
                 <button
                   type="button"
                   {...bindTouchKey('backward')}
-                  className="cursor-pointer px-4 py-2.5 rounded-lg border border-rose-400/50 bg-[#141822]/90 active:bg-rose-400 active:text-[#14161C] text-xs font-semibold text-rose-200 select-none"
+                  className="cursor-pointer px-4 py-2.5 rounded-lg border border-rose-400/50 bg-[#141822]/92 active:bg-rose-400 active:text-[#14161C] text-xs font-semibold text-rose-200 select-none"
                 >
                   FREIN
                 </button>
@@ -868,28 +951,6 @@ export const GameHud: React.FC<GameHudProps> = ({
           )}
         </div>
       </div>
-
-      {/* Left-Side Touch Steering Overlay */}
-      {touchMode && (
-        <div className="pointer-events-auto touch-none fixed left-4 bottom-24 sm:bottom-36 z-20 flex items-center gap-2">
-          <button
-            type="button"
-            aria-label="Tourner à gauche"
-            {...bindTouchKey('left')}
-            className="cursor-pointer w-12 h-12 rounded-xl border border-white/25 bg-[#141822]/90 active:bg-[#E7B85A] active:text-[#14161C] text-[#F8F5EE] flex items-center justify-center shadow-lg select-none"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            aria-label="Tourner à droite"
-            {...bindTouchKey('right')}
-            className="cursor-pointer w-12 h-12 rounded-xl border border-white/25 bg-[#141822]/90 active:bg-[#E7B85A] active:text-[#14161C] text-[#F8F5EE] flex items-center justify-center shadow-lg select-none"
-          >
-            <ArrowRight className="w-5 h-5" />
-          </button>
-        </div>
-      )}
     </div>
   );
 };

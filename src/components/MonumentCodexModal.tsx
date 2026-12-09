@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Check, Compass, Eye, Play, Trophy, X } from 'lucide-react';
+import { AlertTriangle, Check, Compass, Eye, Play, Sparkles, Trophy, X } from 'lucide-react';
 import {
+  computeMissionDurationRange,
   GARAGE_SPOTS,
   MEDALLIONS,
   MISSIONS,
@@ -8,7 +9,13 @@ import {
   TERRITORY_CHAPTERS,
 } from '../game/data/monuments';
 import { NEIGHBORHOOD_LEADERBOARD_BENCHMARKS } from '../game/data/persistence';
-import { ChallengeTheme, MonumentId, PlayerRecords, TerritoryZoneId } from '../game/types';
+import {
+  ChallengeTheme,
+  MonumentId,
+  PlayerRecords,
+  SceneStatus,
+  TerritoryZoneId,
+} from '../game/types';
 
 const THEME_LABELS: Record<ChallengeTheme, string> = {
   vitesse: 'Vitesse',
@@ -19,6 +26,8 @@ const THEME_LABELS: Record<ChallengeTheme, string> = {
 
 interface MonumentCodexModalProps {
   initialMonumentId: MonumentId | null;
+  sceneStatus: SceneStatus;
+  sceneError: string | null;
   discoveredMonuments: MonumentId[];
   collectedMedallions: string[];
   solvedQuizzes: MonumentId[];
@@ -26,15 +35,17 @@ interface MonumentCodexModalProps {
   activeMissionId: string | null;
   records: PlayerRecords;
   onClose: () => void;
-  onTeleport: (id: MonumentId) => void;
-  onInspect: (id: MonumentId) => void;
+  onTeleport: (id: MonumentId) => boolean;
+  onInspect: (id: MonumentId) => boolean;
   onSolveQuiz: (id: MonumentId) => void;
   onQuizAttemptSound: (correct: boolean) => void;
-  onStartMission: (missionId: string, instantDeploy?: boolean) => void;
+  onStartMission: (missionId: string, instantDeploy?: boolean) => boolean;
 }
 
 export const MonumentCodexModal: React.FC<MonumentCodexModalProps> = ({
   initialMonumentId,
+  sceneStatus,
+  sceneError,
   discoveredMonuments,
   collectedMedallions,
   solvedQuizzes,
@@ -55,12 +66,22 @@ export const MonumentCodexModal: React.FC<MonumentCodexModalProps> = ({
     initialMonumentId || discoveredMonuments[0] || 'eiffel'
   );
   const [wrongChoice, setWrongChoice] = useState<number | null>(null);
+  const [blockedMissionId, setBlockedMissionId] = useState<string | null>(null);
+  const [monumentActionError, setMonumentActionError] = useState<string | null>(null);
+
+  const sceneUnavailableMsg =
+    sceneStatus === 'loading'
+      ? 'La scène 3D termine son chargement. Réessayez dans un instant.'
+      : sceneError ?? 'Action 3D impossible : WebGL est indisponible sur ce navigateur.';
 
   const filteredMissions = MISSIONS.filter((m) => {
     if (zoneFilter !== 'all' && m.zoneId !== zoneFilter) return false;
     if (themeFilter !== 'all' && m.theme !== themeFilter) return false;
     return true;
   });
+
+  const allMissionsRange = computeMissionDurationRange(MISSIONS);
+  const filteredRange = computeMissionDurationRange(filteredMissions);
 
   const selected = MONUMENTS.find((m) => m.id === selectedId) || MONUMENTS[0];
   const isDiscovered = discoveredMonuments.includes(selected.id);
@@ -73,6 +94,7 @@ export const MonumentCodexModal: React.FC<MonumentCodexModalProps> = ({
   const handleSelectMonument = (id: MonumentId) => {
     setSelectedId(id);
     setWrongChoice(null);
+    setMonumentActionError(null);
   };
 
   const handleAnswer = (index: number) => {
@@ -172,8 +194,8 @@ export const MonumentCodexModal: React.FC<MonumentCodexModalProps> = ({
                   <h3 className="font-display text-2xl font-semibold text-[#F8F5EE]">
                     Secteurs Île-de-France
                   </h3>
-                  <p className="text-xs text-[#A7A094] mt-0.5">
-                    Épreuves nerveuses de 60 à 95 s pour gagner des euros et battre vos chronos.
+                  <p className="text-xs text-[#A7A094] mt-0.5 tabular-nums">
+                    Épreuves nerveuses de {allMissionsRange.label} pour gagner des euros et battre vos chronos.
                   </p>
                 </div>
                 <button
@@ -234,9 +256,16 @@ export const MonumentCodexModal: React.FC<MonumentCodexModalProps> = ({
             {/* Challenge Type Filter Tabs */}
             <div className="border-t border-white/10 pt-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="font-display text-xl font-semibold text-[#F8F5EE]">
-                  Épreuves Express
-                </h3>
+                <div>
+                  <h3 className="font-display text-xl font-semibold text-[#F8F5EE]">
+                    Épreuves Express
+                  </h3>
+                  {filteredMissions.length > 0 && (
+                    <p className="text-[11px] text-[#9B9488] tabular-nums">
+                      Durée des contrats affichés : {filteredRange.label}
+                    </p>
+                  )}
+                </div>
                 <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-white/5 border border-white/10">
                   {(['all', 'evasion', 'livraison', 'drift', 'vitesse'] as const).map((t) => (
                     <button
@@ -277,17 +306,30 @@ export const MonumentCodexModal: React.FC<MonumentCodexModalProps> = ({
                     const done = completedMissions.includes(mission.id);
                     const active = activeMissionId === mission.id;
                     const rec = records.challengesById[mission.id];
+                    const isBlockedHere = blockedMissionId === mission.id;
                     return (
                       <div
                         key={mission.id}
-                        className="p-4 rounded-xl border border-white/12 bg-white/[0.03] flex flex-col justify-between gap-4"
+                        className={`p-4 rounded-xl border flex flex-col justify-between gap-4 ${
+                          mission.isIntro && !done
+                            ? 'border-[#E7B85A]/55 bg-[#E7B85A]/[0.07]'
+                            : 'border-white/12 bg-white/[0.03]'
+                        }`}
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2 text-xs text-[#B9B2A4] tabular-nums">
-                            <span>
-                              {mission.zoneId} · {THEME_LABELS[mission.theme]}
+                            <span className="flex items-center gap-1.5 flex-wrap">
+                              {mission.isIntro && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#E7B85A]/20 border border-[#E7B85A]/45 text-[10px] font-semibold text-[#E7B85A]">
+                                  <Sparkles className="w-2.5 h-2.5" />
+                                  Mission d’initiation
+                                </span>
+                              )}
+                              <span>
+                                {mission.zoneId} · {THEME_LABELS[mission.theme]}
+                              </span>
                             </span>
-                            <span className="text-[#E7B85A] font-mono-tabular font-semibold">
+                            <span className="text-[#E7B85A] font-mono-tabular font-semibold shrink-0">
                               +{mission.rewardCash} €
                             </span>
                           </div>
@@ -303,32 +345,52 @@ export const MonumentCodexModal: React.FC<MonumentCodexModalProps> = ({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={Boolean(activeMissionId)}
-                          onClick={() => {
-                            onStartMission(mission.id, true);
-                            onClose();
-                          }}
-                          className={`cursor-pointer w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                            done
-                              ? 'border border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
-                              : active
-                              ? 'bg-[#38bdf8]/20 text-[#38bdf8] border border-[#38bdf8]/40'
-                              : activeMissionId
-                              ? 'bg-white/5 text-[#847E72] cursor-not-allowed'
-                              : 'bg-[#E7B85A] hover:bg-[#f0c770] text-[#14161C]'
-                          }`}
-                        >
-                          <Play className="w-3.5 h-3.5" />
-                          <span>
-                            {done
-                              ? 'Rejouer pour le record'
-                              : active
-                              ? 'Défi en cours'
-                              : 'Lancer ici'}
-                          </span>
-                        </button>
+                        <div className="space-y-2">
+                          <button
+                            type="button"
+                            disabled={Boolean(activeMissionId)}
+                            onClick={() => {
+                              if (sceneStatus !== 'ready') {
+                                setBlockedMissionId(mission.id);
+                                return;
+                              }
+                              const started = onStartMission(mission.id, true);
+                              if (!started) {
+                                setBlockedMissionId(mission.id);
+                                return;
+                              }
+                              setBlockedMissionId(null);
+                              onClose();
+                            }}
+                            className={`cursor-pointer w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                              done
+                                ? 'border border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
+                                : active
+                                ? 'bg-[#38bdf8]/20 text-[#38bdf8] border border-[#38bdf8]/40'
+                                : activeMissionId
+                                ? 'bg-white/5 text-[#847E72] cursor-not-allowed'
+                                : sceneStatus !== 'ready'
+                                ? 'bg-[#E7B85A]/45 text-[#14161C]/80 border border-[#E7B85A]/40'
+                                : 'bg-[#E7B85A] hover:bg-[#f0c770] text-[#14161C]'
+                            }`}
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            <span>
+                              {done
+                                ? 'Rejouer pour le record'
+                                : active
+                                ? 'Défi en cours'
+                                : 'Lancer ici'}
+                            </span>
+                          </button>
+
+                          {isBlockedHere && (
+                            <p role="alert" className="text-[11px] text-rose-300 flex items-start gap-1.5 leading-snug">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span>{sceneUnavailableMsg}</span>
+                            </p>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -518,29 +580,54 @@ export const MonumentCodexModal: React.FC<MonumentCodexModalProps> = ({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onTeleport(selected.id);
-                      onClose();
-                    }}
-                    className="cursor-pointer flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#E7B85A] hover:bg-[#f0c770] text-[#14161C] text-xs font-semibold transition-colors whitespace-nowrap"
-                  >
-                    <Compass className="w-3.5 h-3.5" />
-                    <span>S’y rendre</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onInspect(selected.id);
-                      onClose();
-                    }}
-                    className="cursor-pointer flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/14 hover:border-[#E7B85A]/60 text-xs font-medium text-[#F6F3EC] transition-colors whitespace-nowrap"
-                  >
-                    <Eye className="w-3.5 h-3.5 text-[#E7B85A]" />
-                    <span>Inspecter 3D</span>
-                  </button>
+                <div className="flex flex-col items-end gap-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (sceneStatus !== 'ready' || !onTeleport(selected.id)) {
+                          setMonumentActionError(sceneUnavailableMsg);
+                          return;
+                        }
+                        setMonumentActionError(null);
+                        onClose();
+                      }}
+                      className={`cursor-pointer flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                        sceneStatus === 'ready'
+                          ? 'bg-[#E7B85A] hover:bg-[#f0c770] text-[#14161C]'
+                          : 'bg-[#E7B85A]/45 text-[#14161C]/80 border border-[#E7B85A]/40'
+                      }`}
+                    >
+                      <Compass className="w-3.5 h-3.5" />
+                      <span>S’y rendre</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (sceneStatus !== 'ready' || !onInspect(selected.id)) {
+                          setMonumentActionError(sceneUnavailableMsg);
+                          return;
+                        }
+                        setMonumentActionError(null);
+                        onClose();
+                      }}
+                      className={`cursor-pointer flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                        sceneStatus === 'ready'
+                          ? 'border-white/14 hover:border-[#E7B85A]/60 text-[#F6F3EC]'
+                          : 'border-white/10 text-[#9B9488]'
+                      }`}
+                    >
+                      <Eye className="w-3.5 h-3.5 text-[#E7B85A]" />
+                      <span>Inspecter 3D</span>
+                    </button>
+                  </div>
+
+                  {monumentActionError && (
+                    <p role="alert" className="text-[11px] text-rose-300 flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{monumentActionError}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 

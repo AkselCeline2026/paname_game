@@ -1,6 +1,7 @@
 import {
   ENTERABLE_BUILDINGS,
   GARAGE_SPOTS,
+  MEDALLIONS,
   METRO_STATIONS,
   MISSIONS,
   MONUMENTS,
@@ -19,6 +20,9 @@ export interface MinimapInput {
   activeMissionId: string | null;
   activeMissionStepIndex: number;
   completedMissions: Set<string>;
+  playerX?: number;
+  playerZ?: number;
+  collectedMedallions?: Set<string>;
 }
 
 export function buildMinimapBlips(input: MinimapInput): MinimapBlip[] {
@@ -78,6 +82,26 @@ export function buildMinimapBlips(input: MinimapInput): MinimapBlip[] {
       z: input.helicopter.pos.z,
       kind: 'helicopter',
     });
+  }
+
+  if (
+    !input.activeMissionId &&
+    input.playerX !== undefined &&
+    input.playerZ !== undefined &&
+    input.collectedMedallions
+  ) {
+    for (const med of MEDALLIONS) {
+      if (input.collectedMedallions.has(med.id)) continue;
+      const d = Math.hypot(med.position[0] - input.playerX, med.position[2] - input.playerZ);
+      if (d <= 55) {
+        blips.push({
+          x: med.position[0],
+          z: med.position[2],
+          kind: 'medallion',
+          label: med.hint,
+        });
+      }
+    }
   }
 
   return blips;

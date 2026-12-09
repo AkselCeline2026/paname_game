@@ -8,6 +8,16 @@ export type GamePhase =
   | 'busted'
   | 'victory';
 
+export type SceneStatus = 'loading' | 'ready' | 'unavailable';
+
+export interface IntroCompletionSummary {
+  missionTitle: string;
+  rewardCash: number;
+  newBalance: number;
+  nearbyEiffelMedallionId: string | null;
+  nearbyEiffelMedallionHint: string | null;
+}
+
 export type TimeOfDay = 'morning' | 'golden' | 'twilight' | 'night';
 
 export type CameraMode = 'third-person' | 'aerial';
@@ -270,12 +280,14 @@ export interface MinimapBlip {
     | 'building'
     | 'roadblock'
     | 'helicopter'
-    | 'radar';
+    | 'radar'
+    | 'medallion';
   label?: string;
 }
 
 export interface HudSnapshot {
   phase: GamePhase;
+  sceneStatus: SceneStatus;
   currentDistrict: string;
   nearbyMonumentId: MonumentId | null;
   nearbyVehicleName: string | null;
@@ -296,6 +308,7 @@ export interface HudSnapshot {
   activeMissionTimer: number;
   activeChallengeProgress: ActiveChallengeProgress | null;
   suggestGarageUpgrade: boolean;
+  introCompletionSummary: IntroCompletionSummary | null;
   timeOfDay: TimeOfDay;
   cameraMode: CameraMode;
   inspectingMonumentId: MonumentId | null;
