@@ -243,6 +243,148 @@ export const TERRITORY_CHAPTERS: TerritoryChapterDefinition[] = [
 
 export const MISSIONS: MissionDefinition[] = [
   {
+    id: 'mission-intro-coursier',
+    zoneId: '75',
+    theme: 'livraison',
+    isIntro: true,
+    title: 'Premier Colis à Paname',
+    subtitle:
+      'Mission guidée : enfourchez votre scooter, passez chez Marcel au Bistrot Le Zinc et livrez le pli sous la Tour Eiffel.',
+    rewardCash: 700,
+    wantedOnStart: 0,
+    timeLimitSec: 120,
+    startPos: [-88, 0, 82],
+    steps: [
+      {
+        label: 'Enfourchez le Scooter Paname garé devant vous (F)',
+        target: [-88, 0, 79],
+        radius: 4.5,
+        requireVehicleMount: true,
+        controlHint: 'Approchez du scooter vert et appuyez sur F pour monter',
+        narrativeLine:
+          'Marcel (Le Zinc) : « Petit, j’ai un pli urgent pour la Tour Eiffel. Prends le scoot devant toi ! »',
+      },
+      {
+        label: 'Récupérez le colis au Bistrot Le Zinc',
+        target: [-66, 0, 62],
+        radius: 8,
+        controlHint: 'Z / Flèche Haut : Gaz · Q / D : Tourner · S : Freiner',
+        narrativeLine:
+          'Marcel : « Attrape le colis sur le comptoir extérieur et file vers la Dame de Fer ! »',
+      },
+      {
+        label: 'Livrez le pli sous l’arche de la Tour Eiffel',
+        target: [-88, 0, 56],
+        radius: 11,
+        controlHint: 'Shift : Nitro · Espace : Frein à main · Suivez la colonne bleue',
+        narrativeLine:
+          'Client Eiffel : « Pile à l’heure ! Tu vas vite te faire un nom comme coursier à Paname. »',
+      },
+    ],
+  },
+  {
+    id: 'mission-dernier-croissant',
+    zoneId: '75',
+    theme: 'livraison',
+    title: 'Le Dernier Croissant',
+    subtitle:
+      'Livrez deux cafés parisiens avant l’ouverture. Bonus +400 € si le scooter arrive intact (> 50 %).',
+    rewardCash: 1650,
+    wantedOnStart: 0,
+    timeLimitSec: 90,
+    startPos: [-66, 0, 62],
+    spawnVehicleKind: 'scooter',
+    minVehicleHealthPct: 50,
+    steps: [
+      {
+        label: 'Livrez la fournée à la Brasserie Royal Rivoli',
+        target: [-4, 0, -61],
+        radius: 9,
+        controlHint: 'Traversez la Seine par le Pont Alexandre III',
+        narrativeLine:
+          'Gaspard (Royal Rivoli) : « Encore chaud ! File maintenant vers la butte Montmartre ! »',
+      },
+      {
+        label: 'Terminez la tournée à la Terrasse des Abbesses',
+        target: [38, 0, -64],
+        radius: 9,
+        controlHint: 'Évitez les chocs frontaux pour conserver le bonus intact',
+      },
+    ],
+  },
+  {
+    id: 'mission-minuit-quais',
+    zoneId: '75',
+    theme: 'evasion',
+    title: 'Minuit sur les Quais',
+    subtitle:
+      'Retrouvez un contact quai d’Orsay puis transportez la mallette en hors-bord sur la Seine jusqu’à Notre-Dame.',
+    rewardCash: 2250,
+    wantedOnStart: 1,
+    timeLimitSec: 95,
+    startPos: [-74, 0, 32],
+    steps: [
+      {
+        label: 'Rejoignez le contact près du hors-bord quai d’Orsay',
+        target: [-80, 0, 23],
+        radius: 8,
+        controlHint: 'Descendez sur le quai en contrebas au pied de la Tour Eiffel',
+        narrativeLine:
+          'Le Contact : « La police surveille les ponts. Prends le bateau amarré juste devant ! »',
+      },
+      {
+        label: 'Embarquez à bord du hors-bord sur la Seine (F)',
+        target: [-80, 0, 16.5],
+        radius: 12,
+        requireVehicleMount: true,
+        controlHint: 'Approchez du bord de l’eau et appuyez sur F pour piloter le bateau',
+      },
+      {
+        label: 'Transportez la mallette jusqu’à Notre-Dame par la Seine',
+        target: [62, 0, 2],
+        radius: 13,
+        controlHint: 'Plein gaz entre les quais jusqu’à l’Île de la Cité',
+      },
+    ],
+  },
+  {
+    id: 'mission-detour-montmartre',
+    zoneId: '75',
+    theme: 'vitesse',
+    title: 'Un Détour par Montmartre',
+    subtitle:
+      'Conduisez une passagère exigeante du Louvre jusqu’au Sacré-Cœur avec deux arrêts imposés en route.',
+    rewardCash: 1950,
+    wantedOnStart: 0,
+    timeLimitSec: 100,
+    startPos: [30, 0, -34],
+    spawnVehicleKind: 'taxi',
+    steps: [
+      {
+        label: 'Prenez la cliente devant la Pyramide du Louvre',
+        target: [36, 0, -20],
+        radius: 9,
+        controlHint: 'Suivez le marqueur bleu jusqu’à l’esplanade du Louvre',
+        narrativeLine:
+          'Claire : « Déposez-moi d’abord rue de Rivoli, je vous explique la suite en chemin. »',
+      },
+      {
+        label: 'Marquez un arrêt devant la Brasserie Royal Rivoli',
+        target: [-4, 0, -59],
+        radius: 9,
+        controlHint: 'Remontez la Rue de Rivoli vers l’ouest',
+        narrativeLine:
+          'Claire : « Mon frère nous attend sur le parvis du Sacré-Cœur. Foncez vers Montmartre ! »',
+      },
+      {
+        label: 'Déposez la cliente au parvis du Sacré-Cœur',
+        target: [56, 8.5, -88],
+        radius: 11,
+        controlHint: 'Empruntez la rampe de la Butte Montmartre jusqu’en haut',
+      },
+    ],
+  },
+  {
     id: 'mission-evasion-etoile',
     zoneId: '75',
     theme: 'evasion',

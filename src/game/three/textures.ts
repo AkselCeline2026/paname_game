@@ -9,6 +9,7 @@ export interface ParisTextures {
   lawnMap: THREE.CanvasTexture;
   waterNormalMap: THREE.CanvasTexture;
   stoneMap: THREE.CanvasTexture;
+  guideArrowMap: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -53,7 +54,7 @@ export function createParisTextures(maxAnisotropy: number): ParisTextures {
   }
   const cobbleMap = registerAlbedo(cobbleCanvas, 45, 45);
 
-  // 2. Haussmann Facade (Albedo + Emissive Window Map)
+  // 2. Haussmann Facade (Authentic Lutetian Stone, Shopfront, Balcon filant & Warm Windows)
   const hausCanvas = document.createElement('canvas');
   hausCanvas.width = 512;
   hausCanvas.height = 512;
@@ -66,66 +67,129 @@ export function createParisTextures(maxAnisotropy: number): ParisTextures {
   heCtx.fillStyle = '#000000';
   heCtx.fillRect(0, 0, 512, 512);
 
-  // Lutetian cream limestone base
-  hCtx.fillStyle = '#dfd5c3';
+  // Lutetian warm cream limestone base
+  hCtx.fillStyle = '#e5dcc9';
   hCtx.fillRect(0, 0, 512, 512);
 
-  // Ground floor arcade / shopfront
-  hCtx.fillStyle = '#c8bca6';
-  hCtx.fillRect(0, 390, 512, 122);
-  // Cornice bands
-  hCtx.fillStyle = '#ece3d3';
-  hCtx.fillRect(0, 120, 512, 8);
-  hCtx.fillRect(0, 382, 512, 10);
-  // Subtle horizontal ashlar stone lines
-  hCtx.fillStyle = 'rgba(90, 78, 62, 0.14)';
-  for (let y = 0; y < 512; y += 24) {
+  // Top frieze & sculpted 5th-floor continuous cornice
+  hCtx.fillStyle = '#efe7d8';
+  hCtx.fillRect(0, 0, 512, 22);
+  hCtx.fillStyle = '#c4b69e';
+  hCtx.fillRect(0, 22, 512, 5);
+
+  // Ground floor rusticated stone piers + Parisian dark slate-green/bordeaux shopfront
+  hCtx.fillStyle = '#cfc3ad';
+  hCtx.fillRect(0, 386, 512, 126);
+  // Subtle horizontal ashlar stone lines across upper floors
+  hCtx.fillStyle = 'rgba(88, 75, 58, 0.16)';
+  for (let y = 26; y < 386; y += 22) {
     hCtx.fillRect(0, y, 512, 1.5);
   }
+  // Vertical bossage lines on ground floor piers
+  hCtx.fillStyle = 'rgba(72, 62, 48, 0.2)';
+  for (let y = 392; y < 512; y += 16) {
+    hCtx.fillRect(0, y, 512, 2);
+  }
 
-  // 4 floors of tall Parisian windows (4 columns)
+  // Ground-floor Parisian shop vitrines (left & right) + central carriage portal (porte cochère)
+  const drawShopBay = (bx: number, bw: number, isDoor: boolean) => {
+    hCtx.fillStyle = isDoor ? '#2b323b' : '#233b34';
+    hCtx.fillRect(bx, 404, bw, 108);
+    hCtx.fillStyle = isDoor ? '#463222' : '#1b262e';
+    hCtx.fillRect(bx + 8, 418, bw - 16, 94);
+    if (!isDoor) {
+      // Brass fascia sign strip & warm shop interior glow
+      hCtx.fillStyle = '#d4aa57';
+      hCtx.fillRect(bx + 4, 408, bw - 8, 6);
+      const sGrad = heCtx.createLinearGradient(bx, 420, bx, 510);
+      sGrad.addColorStop(0, '#ffd480');
+      sGrad.addColorStop(1, '#c77a2b');
+      heCtx.fillStyle = sGrad;
+      heCtx.fillRect(bx + 10, 422, bw - 20, 86);
+      heCtx.fillStyle = '#1d2226';
+      heCtx.fillRect(bx + bw / 2 - 2, 422, 4, 86);
+    } else {
+      // Arched porte cochère double oak panels
+      hCtx.fillStyle = '#5c3c24';
+      hCtx.fillRect(bx + 12, 424, bw - 24, 88);
+      hCtx.fillStyle = '#2d1d11';
+      hCtx.fillRect(bx + bw / 2 - 2, 424, 4, 88);
+    }
+  };
+  drawShopBay(20, 152, false);
+  drawShopBay(204, 104, true);
+  drawShopBay(340, 152, false);
+
+  // Horizontal string courses (bandeaux en pierre de taille)
+  hCtx.fillStyle = '#efe7d8';
+  hCtx.fillRect(0, 114, 512, 8); // 5th floor balcon filant stone ledge
+  hCtx.fillRect(0, 294, 512, 8); // 2nd floor piano nobile ledge
+  hCtx.fillRect(0, 382, 512, 10); // Entresol cornice
+  hCtx.fillStyle = 'rgba(55, 46, 36, 0.24)';
+  hCtx.fillRect(0, 122, 512, 3);
+  hCtx.fillRect(0, 302, 512, 3);
+  hCtx.fillRect(0, 392, 512, 4);
+
+  // 4 upper floors of tall Parisian casement windows (4 columns)
   const winCols = 4;
   const winRows = 4;
   for (let r = 0; r < winRows; r++) {
-    const wy = 32 + r * 90;
-    const wh = r === 3 ? 66 : 60;
+    const wy = 32 + r * 88;
+    const wh = r === 2 ? 64 : 58; // 2nd floor piano nobile taller windows
     for (let c = 0; c < winCols; c++) {
       const wx = 30 + c * 124;
       const ww = 64;
-      // Window recess frame
-      hCtx.fillStyle = '#b9ad97';
-      hCtx.fillRect(wx - 4, wy - 4, ww + 8, wh + 8);
+      // Sculpted limestone pediment lintel & jambs
+      hCtx.fillStyle = '#cfc3ae';
+      hCtx.fillRect(wx - 6, wy - 7, ww + 12, wh + 10);
+      hCtx.fillStyle = '#efe7d8';
+      hCtx.fillRect(wx - 8, wy - 9, ww + 16, 5);
       // Dark glass pane
-      hCtx.fillStyle = '#24303d';
+      hCtx.fillStyle = '#1f2b38';
       hCtx.fillRect(wx, wy, ww, wh);
-      // Window mullions
-      hCtx.fillStyle = '#d9d0c1';
+      // French casement mullions
+      hCtx.fillStyle = '#ded5c5';
       hCtx.fillRect(wx + ww / 2 - 1.5, wy, 3, wh);
-      hCtx.fillRect(wx, wy + wh * 0.45, ww, 2.5);
+      hCtx.fillRect(wx, wy + wh * 0.42, ww, 2.5);
 
-      // Wrought-iron balcony railing on 2nd and 5th floor (r === 0 or r === 2)
-      if (r === 0 || r === 2) {
-        hCtx.fillStyle = '#212529';
-        hCtx.fillRect(wx - 8, wy + wh - 16, ww + 16, 3);
-        for (let b = wx - 6; b <= wx + ww + 6; b += 6) {
-          hCtx.fillRect(b, wy + wh - 16, 2, 16);
-        }
+      // Wrought-iron guardrails on all windows; continuous balcony feel on r === 0 & r === 2
+      hCtx.fillStyle = '#1b1f24';
+      const railY = wy + wh - 17;
+      hCtx.fillRect(wx - 4, railY, ww + 8, 2.5);
+      for (let b = wx - 2; b <= wx + ww + 2; b += 6) {
+        hCtx.fillRect(b, railY, 1.8, 17);
       }
 
-      // Warm lit windows at night (deterministic pattern)
+      // Warm lit Parisian apartment windows at night
       const lit = (r * 7 + c * 11) % 3 !== 0;
       if (lit) {
         const grad = heCtx.createLinearGradient(wx, wy, wx, wy + wh);
-        grad.addColorStop(0, '#ffcf7d');
-        grad.addColorStop(1, '#d98936');
+        grad.addColorStop(0, '#ffd485');
+        grad.addColorStop(1, '#d88332');
         heCtx.fillStyle = grad;
         heCtx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
-        heCtx.fillStyle = '#181410';
+        heCtx.fillStyle = '#17130f';
         heCtx.fillRect(wx + ww / 2 - 1.5, wy, 3, wh);
-        heCtx.fillRect(wx, wy + wh * 0.45, ww, 2.5);
+        heCtx.fillRect(wx, wy + wh * 0.42, ww, 2.5);
       }
     }
   }
+
+  // Continuous wrought-iron balcony railings along 5th (r=0) and 2nd (r=2) floors
+  [96, 276].forEach((by) => {
+    hCtx.fillStyle = '#191d22';
+    hCtx.fillRect(0, by, 512, 3);
+    hCtx.fillRect(0, by + 16, 512, 2.5);
+    for (let x = 4; x < 512; x += 8) {
+      hCtx.fillRect(x, by, 2, 18);
+    }
+    // Stone corbel brackets beneath balconies
+    hCtx.fillStyle = '#cbbda6';
+    for (let x = 22; x < 512; x += 62) {
+      hCtx.fillRect(x, by + 24, 10, 7);
+    }
+  });
+
   const haussmannMap = registerAlbedo(hausCanvas, 1, 1);
   const haussmannEmissiveMap = registerAlbedo(hausEmissiveCanvas, 1, 1);
 
@@ -255,6 +319,44 @@ export function createParisTextures(maxAnisotropy: number): ParisTextures {
   waterNormalMap.needsUpdate = true;
   created.push(waterNormalMap);
 
+  // 8. Mission Ground Guidance Chevrons (Glowing Cyan & Gold)
+  const guideCanvas = document.createElement('canvas');
+  guideCanvas.width = 128;
+  guideCanvas.height = 128;
+  const gCtx = guideCanvas.getContext('2d')!;
+  gCtx.clearRect(0, 0, 128, 128);
+
+  // Soft outer lane rails
+  const laneGrad = gCtx.createLinearGradient(0, 0, 128, 0);
+  laneGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+  laneGrad.addColorStop(0.18, 'rgba(56, 189, 248, 0.25)');
+  laneGrad.addColorStop(0.5, 'rgba(231, 184, 90, 0.22)');
+  laneGrad.addColorStop(0.82, 'rgba(56, 189, 248, 0.25)');
+  laneGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  gCtx.fillStyle = laneGrad;
+  gCtx.fillRect(0, 0, 128, 128);
+
+  // Crisp glowing forward chevron (pointing toward +V / top of canvas)
+  gCtx.strokeStyle = '#38bdf8';
+  gCtx.lineWidth = 14;
+  gCtx.lineCap = 'round';
+  gCtx.lineJoin = 'round';
+  gCtx.beginPath();
+  gCtx.moveTo(26, 92);
+  gCtx.lineTo(64, 34);
+  gCtx.lineTo(102, 92);
+  gCtx.stroke();
+
+  gCtx.strokeStyle = '#fef08a';
+  gCtx.lineWidth = 6;
+  gCtx.beginPath();
+  gCtx.moveTo(30, 92);
+  gCtx.lineTo(64, 38);
+  gCtx.lineTo(98, 92);
+  gCtx.stroke();
+
+  const guideArrowMap = registerAlbedo(guideCanvas, 1, 4);
+
   return {
     cobbleMap,
     haussmannMap,
@@ -264,6 +366,7 @@ export function createParisTextures(maxAnisotropy: number): ParisTextures {
     lawnMap,
     waterNormalMap,
     stoneMap,
+    guideArrowMap,
     dispose: () => {
       created.forEach((t) => t.dispose());
     },

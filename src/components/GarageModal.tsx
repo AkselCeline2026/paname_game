@@ -78,11 +78,12 @@ export const GarageModal: React.FC<GarageModalProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-white/10">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight">
-              Garage de Paname · Collection & Tuning
+              Garage Coursier Paname · Collection & Préparation
             </h2>
             <p className="text-xs text-[#B9B2A4] mt-0.5 tabular-nums">
               {garage.unlockedVehicles.length}/{GARAGE_CATALOG.length} véhicules débloqués · Cagnotte{' '}
               <strong className="text-emerald-400">{garage.cash.toLocaleString('fr-FR')} €</strong>
+              {garage.cash >= 600 ? ' · Préparation atelier disponible' : ''}
             </p>
           </div>
 

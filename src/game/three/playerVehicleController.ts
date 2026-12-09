@@ -183,6 +183,8 @@ export interface DrivingRuntimeState {
   nitroWasActive: boolean;
   driftComboScore: number;
   driftActive: boolean;
+  driftSlipAngle: number;
+  isBraking: boolean;
   challengeJumps: number;
   challengeRadars: number;
   challengeDriftScore: number;
@@ -221,6 +223,7 @@ export function updateDrivenVehicleState(
   dt: number
 ): void {
   const v = ctx.vehicle;
+  const h = v.handling;
   const throttle =
     (ctx.heldKeys.has('KeyW') ||
     ctx.heldKeys.has('KeyZ') ||
@@ -266,36 +269,69 @@ export function updateDrivenVehicleState(
   const effectiveMaxSpeed = v.maxSpeed * speedBonus * (drv.nitroActive ? 1.35 : 1);
   const effectiveAccel = v.accel * speedBonus * (drv.nitroActive ? 1.55 : 1);
 
+  drv.isBraking = false;
   if (throttle > 0) {
-    v.speed += effectiveAccel * dt;
+    if (v.speed < -1.0) {
+      v.speed = Math.min(0, v.speed + h.brakeDecel * dt);
+      drv.isBraking = true;
+    } else {
+      v.speed += effectiveAccel * dt;
+    }
   } else if (throttle < 0) {
-    v.speed -= v.accel * 0.78 * dt;
+    if (v.speed > 1.0) {
+      v.speed = Math.max(0, v.speed - h.brakeDecel * dt);
+      drv.isBraking = true;
+    } else {
+      v.speed -= v.accel * 0.65 * dt;
+    }
   } else {
-    v.speed = THREE.MathUtils.damp(v.speed, 0, handbrake ? 5.5 : 1.9, dt);
+    v.speed = THREE.MathUtils.damp(v.speed, 0, handbrake ? 4.8 : h.coastDamping, dt);
   }
+
   if (handbrake && v.speed > 2) {
-    v.speed = THREE.MathUtils.damp(v.speed, 0, 2.8, dt);
+    v.speed = THREE.MathUtils.damp(v.speed, 0, v.isScooter || v.isBike ? 4.2 : 2.1, dt);
+    drv.isBraking = true;
   }
   v.speed = THREE.MathUtils.clamp(v.speed, -effectiveMaxSpeed * 0.4, effectiveMaxSpeed);
 
   const speedFactor = Math.min(1, Math.abs(v.speed) / 7.5);
+  const speedRatio = Math.min(1, Math.abs(v.speed) / Math.max(1, v.maxSpeed));
+  const speedSteerScale = THREE.MathUtils.lerp(1, h.highSpeedSteerScale, speedRatio);
   const dirSign = v.speed >= -0.2 ? 1 : -1;
-  const driftBoost = handbrake ? 1.38 : 1.0;
-  v.yaw += steerInput * v.turnRate * speedFactor * dirSign * driftBoost * dt;
+  const driftBoost = handbrake ? (v.isScooter || v.isBike ? 1.18 : 1.38) : 1.0;
+  v.yaw += steerInput * v.turnRate * speedFactor * speedSteerScale * dirSign * driftBoost * dt;
+
+  // Lateral slip angle (four-wheel vehicles slide cleanly on handbrake / hard turns; bikes carve)
+  if (!v.isBike && !v.isScooter && !v.isBoat && Math.abs(v.speed) > 9 && Math.abs(steerInput) > 0) {
+    const slipDemand =
+      (handbrake ? 1.0 : Math.max(0, (speedRatio - 0.55) * 0.78)) *
+      steerInput *
+      dirSign *
+      h.maxSlipRad;
+    drv.driftSlipAngle = THREE.MathUtils.damp(
+      drv.driftSlipAngle,
+      slipDemand,
+      h.driftGrip * (handbrake ? 0.58 : 0.9),
+      dt
+    );
+  } else {
+    drv.driftSlipAngle = THREE.MathUtils.damp(drv.driftSlipAngle, 0, h.driftGrip * 1.4, dt);
+  }
 
   // Live Drift Combo Scoring
   const isDrifting =
     !v.isBike &&
     !v.isBoat &&
-    Math.abs(v.speed) > 12 &&
-    Math.abs(steerInput) > 0 &&
-    (handbrake || Math.abs(v.speed) > 22);
+    Math.abs(v.speed) > 11 &&
+    (Math.abs(drv.driftSlipAngle) > 0.12 ||
+      (Math.abs(steerInput) > 0 && (handbrake || Math.abs(v.speed) > 22)));
   if (isDrifting) {
     drv.driftActive = true;
-    const pts = dt * Math.abs(v.speed) * (handbrake ? 4.4 : 1.7);
+    const slipMult = 1 + Math.min(1.2, Math.abs(drv.driftSlipAngle) * 2.0);
+    const pts = dt * Math.abs(v.speed) * (handbrake ? 3.8 : 1.6) * slipMult;
     drv.driftComboScore += pts;
     drv.challengeDriftScore += pts;
-    if (Math.random() < 0.45) {
+    if (Math.random() < 0.48) {
       ctx.onSpawnBurst(v.pos.x, v.pos.y + 0.25, v.pos.z, 0xe2e8f0, 1);
     }
   } else if (drv.driftActive) {
@@ -325,14 +361,15 @@ export function updateDrivenVehicleState(
     w.rotation.x += wheelSpinDelta;
   }
 
-  const leanFactor = v.isScooter || v.isBike ? 0.34 : v.isBoat ? 0.16 : 0.08;
-  const targetRoll = -steerInput * speedFactor * leanFactor * driftBoost;
-  const targetPitch = v.isBoat ? throttle * -0.08 : -throttle * 0.035;
+  const targetRoll = -steerInput * speedFactor * h.rollFactor * (handbrake ? 1.15 : 1.0);
+  const pitchDriver = drv.isBraking ? 1.35 : -throttle;
+  const targetPitch = v.isBoat ? throttle * -0.08 : pitchDriver * h.pitchFactor;
   v.bodyTiltGroup.rotation.z = THREE.MathUtils.damp(v.bodyTiltGroup.rotation.z, targetRoll, 10, dt);
   v.bodyTiltGroup.rotation.x = THREE.MathUtils.damp(v.bodyTiltGroup.rotation.x, targetPitch, 8, dt);
 
-  const vx = Math.sin(v.yaw) * v.speed;
-  const vz = Math.cos(v.yaw) * v.speed;
+  const travelYaw = v.yaw - drv.driftSlipAngle;
+  const vx = Math.sin(travelYaw) * v.speed;
+  const vz = Math.cos(travelYaw) * v.speed;
   const nextX = THREE.MathUtils.clamp(v.pos.x + vx * dt, -172, 172);
   const nextZ = THREE.MathUtils.clamp(v.pos.z + vz * dt, -152, 132);
   const prevX = v.pos.x;
@@ -352,22 +389,39 @@ export function updateDrivenVehicleState(
       ctx.onSpawnBurst(v.pos.x, -1.3, v.pos.z, 0xbfe7ff, 1);
     }
   } else {
-    const radius = v.isBike ? 0.65 : v.isScooter ? 0.85 : 1.5;
     const resolved = resolveWorldCollisions(
       nextX,
       nextZ,
       v.pos.y,
-      radius,
+      h.collisionRadius,
       prevX,
       prevZ,
       ctx.storefrontColliders
     );
 
-    if (Math.hypot(resolved.x - nextX, resolved.z - nextZ) > 0.25 && Math.abs(v.speed) > 9) {
-      ctx.sound.playCrash(Math.abs(v.speed) / 30);
-      ctx.onCamShake(Math.min(0.45, Math.abs(v.speed) * 0.012));
-      v.speed *= -0.35;
-      v.health = Math.max(0, v.health - 6 * armorReduction);
+    if (resolved.hit && Math.abs(v.speed) > 6) {
+      const sign = v.speed >= 0 ? 1 : -1;
+      const travelDirX = Math.sin(travelYaw) * sign;
+      const travelDirZ = Math.cos(travelYaw) * sign;
+      const impactDot = -(travelDirX * resolved.normalX + travelDirZ * resolved.normalZ);
+
+      if (impactDot < 0.45) {
+        // Shallow scrape against Haussmann wall or curb: slide smoothly
+        v.speed *= 0.85;
+        v.health = Math.max(0, v.health - 1.5 * armorReduction);
+        if (Math.abs(v.speed) > 16 && Math.random() < 0.5) {
+          ctx.onSpawnBurst(resolved.x, v.pos.y + 0.55, resolved.z, 0xfbbf24, 2);
+        }
+      } else {
+        // Direct impact
+        const impactSpeed = Math.abs(v.speed);
+        ctx.sound.playCrash(Math.min(1.4, impactSpeed / 26));
+        ctx.onCamShake(Math.min(0.45, impactSpeed * 0.013));
+        v.speed *= -0.26;
+        drv.driftSlipAngle *= 0.2;
+        v.health = Math.max(0, v.health - Math.max(4, impactSpeed * 0.22) * armorReduction);
+        ctx.onSpawnBurst(resolved.x, v.pos.y + 0.7, resolved.z, 0xffaa33, 8);
+      }
     }
 
     v.pos.x = resolved.x;

@@ -128,6 +128,26 @@ export const NEIGHBORHOOD_LEADERBOARD_BENCHMARKS: Record<
   string,
   { handle: string; zone: string; score: number }[]
 > = {
+  'mission-intro-coursier': [
+    { handle: 'Marcel_Zinc', zone: '75', score: 2150 },
+    { handle: 'Bastien_Scoot', zone: '75', score: 1750 },
+    { handle: 'Karim_93', zone: '93', score: 1450 },
+  ],
+  'mission-dernier-croissant': [
+    { handle: 'Claire_Bakery', zone: '75', score: 2950 },
+    { handle: 'Bastien_Scoot', zone: '75', score: 2500 },
+    { handle: 'Yanis_94', zone: '94', score: 2100 },
+  ],
+  'mission-minuit-quais': [
+    { handle: 'Jules_Seine', zone: '75', score: 3100 },
+    { handle: 'Arsène_Ier', zone: '75', score: 2650 },
+    { handle: 'Chloe_Est', zone: '94', score: 2250 },
+  ],
+  'mission-detour-montmartre': [
+    { handle: 'Benoit_VTC', zone: '92', score: 2800 },
+    { handle: 'Camille_Art', zone: '75', score: 2400 },
+    { handle: 'Ines_8e', zone: '75', score: 2050 },
+  ],
   'mission-evasion-etoile': [
     { handle: 'Karim_93', zone: '93', score: 2650 },
     { handle: 'Léa_Paname', zone: '75', score: 2150 },

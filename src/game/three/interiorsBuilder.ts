@@ -49,16 +49,30 @@ export function buildEnterableBuildingsAndInteriors(mats: ParisMaterials): Built
     const bodyX = b.doorPosition[0] - dx * 5.2;
     const bodyZ = b.doorPosition[2] - dz * 5.2;
 
-    const facade = new THREE.Mesh(new THREE.BoxGeometry(9.2, 8.6, 8.8), mats.haussmannFacade);
-    facade.position.set(0, 4.3, 0);
+    const facade = new THREE.Mesh(new THREE.BoxGeometry(9.6, 9.2, 8.8), mats.haussmannFacade);
+    facade.position.set(0, 4.6, 0);
     facade.castShadow = true;
     facade.receiveShadow = true;
     ext.add(facade);
 
-    const roof = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 6.4, 2.5, 4), mats.zincRoof);
+    // Protruding 2nd & 5th floor Haussmann cornices + wrought-iron balcony rails
+    const lowCornice = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.28, 9.25), mats.limestone);
+    lowCornice.position.set(0, 3.65, 0);
+    const highCornice = new THREE.Mesh(new THREE.BoxGeometry(10.1, 0.34, 9.35), mats.limestone);
+    highCornice.position.set(0, 8.9, 0);
+    const upperBalconyRail = new THREE.Mesh(new THREE.BoxGeometry(9.9, 0.45, 0.14), mats.wroughtIron);
+    upperBalconyRail.position.set(0, 7.6, 4.6);
+    ext.add(lowCornice, highCornice, upperBalconyRail);
+
+    // True bevelled Mansard zinc roof + lucarne dormer + terracotta chimneys
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 6.9, 2.7, 4), mats.zincRoof);
     roof.rotation.y = Math.PI / 4;
-    roof.position.set(0, 9.8, 0);
-    ext.add(roof);
+    roof.position.set(0, 10.55, 0);
+    const dormer = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.35, 0.8), mats.limestone);
+    dormer.position.set(0, 10.2, 4.1);
+    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.4, 0.75), mats.terracottaChimney);
+    chimney.position.set(-2.4, 12.1, -1.5);
+    ext.add(roof, dormer, chimney);
 
     const awningMat = new THREE.MeshStandardMaterial({ color: b.accentHex, roughness: 0.7 });
     const awning = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.35, 2.2), awningMat);

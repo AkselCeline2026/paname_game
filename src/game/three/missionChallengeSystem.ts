@@ -32,6 +32,7 @@ export interface MissionUpdateCallbacks {
   onUpdateCheckpointVisual: () => void;
   onSpawnBurst: (x: number, y: number, z: number, colorHex: number, count: number) => void;
   onToast: (msg: string) => void;
+  onIntroCompleted?: () => void;
 }
 
 export function computeChallengeCompletionScore(
@@ -152,7 +153,14 @@ export function updateWantedAndMissionsState(
     state.activeMissionId = null;
     cb.onUpdateCheckpointVisual();
     cb.sound.playMissionComplete();
-    cb.onToast(`Défi réussi : ${mission.title} ! +${totalReward} € (Score ${score})`);
+    if (mission.isIntro) {
+      cb.onIntroCompleted?.();
+      cb.onToast(
+        `Première livraison réussie ! +${totalReward} € · Passez au Garage (B) pour améliorer votre monture !`
+      );
+    } else {
+      cb.onToast(`Défi réussi : ${mission.title} ! +${totalReward} € (Score ${score})`);
+    }
   };
 
   if (mission.challengeKind === 'evasion-survive') {
@@ -189,8 +197,13 @@ export function updateWantedAndMissionsState(
 
   const step = mission.steps[state.activeMissionStepIndex];
   if (step) {
+    const mountedMotorVehicle = Boolean(cb.activeVehicle && !cb.activeVehicle.isBike);
     const d = Math.hypot(playerRef.x - step.target[0], playerRef.z - step.target[2]);
-    if (d <= step.radius) {
+    const stepComplete = step.requireVehicleMount
+      ? mountedMotorVehicle && d <= Math.max(step.radius, 18)
+      : d <= step.radius;
+
+    if (stepComplete) {
       state.activeMissionStepIndex++;
       cb.sound.playMedallion();
       cb.onSpawnBurst(step.target[0], step.target[1] + 2, step.target[2], 0x38bdf8, 24);
@@ -198,7 +211,8 @@ export function updateWantedAndMissionsState(
         finishMission();
       } else {
         cb.onUpdateCheckpointVisual();
-        cb.onToast(mission.steps[state.activeMissionStepIndex].label);
+        const nextStep = mission.steps[state.activeMissionStepIndex];
+        cb.onToast(step.narrativeLine ?? nextStep.label);
       }
     }
   }

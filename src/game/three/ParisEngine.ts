@@ -38,7 +38,7 @@ import {
   updateTitleCamera,
 } from './cameraRig';
 import { buildParisCity, CityBuildResult } from './cityBuilder';
-import { resolveWorldCollisions } from './collisionSystem';
+import { BoxCollider, resolveWorldCollisions } from './collisionSystem';
 import { disposeObject3D, markShared } from './disposeUtils';
 import {
   buildEnterableBuildingsAndInteriors,
@@ -52,6 +52,11 @@ import {
   MissionRuntimeState,
   updateWantedAndMissionsState,
 } from './missionChallengeSystem';
+import {
+  createMissionGuide,
+  MissionGuideController,
+  resolveMissionGuideTarget,
+} from './missionGuide';
 import {
   buildArcDeTriomphe,
   buildConcorde,
@@ -144,8 +149,10 @@ export class ParisEngine {
   private helicopter: BuiltHelicopter | null = null;
   private npcs: PedestrianNpc[] = [];
   private interiors: BuiltInteriors | null = null;
+  private worldObstacleColliders: BoxCollider[] = [];
   private missionStartMarkers = new Map<string, THREE.Mesh>();
   private activeCheckpointMesh: THREE.Mesh | null = null;
+  private missionGuide: MissionGuideController | null = null;
 
   // Enterable buildings & RPG state
   private insideBuilding: EnterableBuildingDefinition | null = null;
@@ -191,6 +198,8 @@ export class ParisEngine {
     nitroWasActive: false,
     driftComboScore: 0,
     driftActive: false,
+    driftSlipAngle: 0,
+    isBraking: false,
     challengeJumps: 0,
     challengeRadars: 0,
     challengeDriftScore: 0,
@@ -225,6 +234,7 @@ export class ParisEngine {
   private challengeEvadeClock = 0;
   private nearbyMissionId: string | null = null;
   private nearbyMetro: MetroStationDefinition | null = null;
+  private suggestGarageUpgrade = false;
 
   // Persistent Progression Sets (hydrated from garageSave.progress)
   private discovered = new Set<MonumentId>(this.garageSave.progress.discoveredMonuments);
@@ -421,6 +431,11 @@ export class ParisEngine {
       this.interiors = buildEnterableBuildingsAndInteriors(this.mats);
       this.scene.add(this.interiors.group);
 
+      this.worldObstacleColliders = [
+        ...(this.city?.buildingColliders ?? []),
+        ...(this.interiors?.storefrontColliders ?? []),
+      ];
+
       // Mission Start Beacons + Active Checkpoint Column
       const beaconGeo = markShared(new THREE.CylinderGeometry(1.6, 1.6, 5.5, 20, 1, true));
       const beaconMat = new THREE.MeshBasicMaterial({
@@ -450,6 +465,9 @@ export class ParisEngine {
       );
       this.activeCheckpointMesh.visible = false;
       this.scene.add(this.activeCheckpointMesh);
+
+      this.missionGuide = createMissionGuide(this.mats, this.textures.guideArrowMap);
+      this.scene.add(this.missionGuide.mesh);
 
       this.spawnInitialVehicles();
 
@@ -573,8 +591,8 @@ export class ParisEngine {
       lane?: number;
       dir?: 1 | -1;
     }[] = [
-      { kind: 'sport', x: -80, z: 84, yaw: Math.PI, mode: 'parked' },
-      { kind: 'scooter', x: -94, z: 84, yaw: Math.PI * 0.85, mode: 'parked' },
+      { kind: 'scooter', x: -88, z: 79, yaw: Math.PI, mode: 'parked' },
+      { kind: 'sport', x: -79, z: 84, yaw: Math.PI, mode: 'parked' },
       { kind: 'van', x: -74, z: 76, yaw: Math.PI, mode: 'parked' },
       { kind: 'vtc', x: -98, z: 68, yaw: 0.4, mode: 'parked' },
       { kind: 'taxi', x: -96, z: 78, yaw: 0, mode: 'parked' },
@@ -677,7 +695,7 @@ export class ParisEngine {
     if (this.phase === 'title') {
       if (code === 'Enter' || code === 'Space') {
         e.preventDefault();
-        this.startExploring();
+        this.startCourierCampaign();
       }
       return;
     }
@@ -884,13 +902,15 @@ export class ParisEngine {
     if (!this.player) return;
     if (this.activeVehicle) {
       const v = this.activeVehicle;
-      const exitPos = computeVehicleExitPosition(v, this.interiors?.storefrontColliders ?? []);
+      const exitPos = computeVehicleExitPosition(v, this.worldObstacleColliders);
       this.footState.playerPos.copy(exitPos);
       this.footState.playerVel.set(0, 0, 0);
       this.player.root.position.copy(exitPos);
       this.player.root.visible = true;
       v.aiMode = 'parked';
       v.speed = v.isBike ? 0 : v.speed * 0.35;
+      this.drvState.driftSlipAngle = 0;
+      this.drvState.isBraking = false;
       this.activeVehicle = null;
       this.heldKeys.clear();
       this.sound.updateEngineHum(false, 0);
@@ -1442,6 +1462,18 @@ export class ParisEngine {
 
   // --- Public Navigation / Reset API ---
 
+  public startCourierCampaign() {
+    this.sound.unlockAudio();
+    this.sound.setRadioStation(this.radioStation);
+    this.phase = 'playing';
+    this.inspectingMonumentId = null;
+    if (!this.completedMissions.has('mission-intro-coursier') && !this.activeMissionId) {
+      this.startMission('mission-intro-coursier', true);
+      return;
+    }
+    this.emitHudSnapshot();
+  }
+
   public startExploring() {
     this.sound.unlockAudio();
     this.sound.setRadioStation(this.radioStation);
@@ -1450,8 +1482,16 @@ export class ParisEngine {
     this.emitHudSnapshot();
   }
 
+  public dismissGarageSuggestion() {
+    this.suggestGarageUpgrade = false;
+    this.emitHudSnapshot();
+  }
+
   public setPhase(phase: GamePhase) {
     this.phase = phase;
+    if (phase === 'garage') {
+      this.suggestGarageUpgrade = false;
+    }
     if (phase === 'playing') {
       this.sound.unlockAudio();
     } else {
@@ -1569,9 +1609,12 @@ export class ParisEngine {
     this.insideBuilding = null;
     this.activeDialog = null;
     this.chatterState.text = null;
+    this.suggestGarageUpgrade = false;
     this.updateMissionCheckpointVisual();
     this.drvState.wantedStars = 0;
     this.drvState.wantedEvadeTimer = 0;
+    this.drvState.driftSlipAngle = 0;
+    this.drvState.isBraking = false;
     this.secondWindUsedInRun = false;
     this.playerHealth = 100;
     this.bustedReason = null;
@@ -1658,6 +1701,7 @@ export class ParisEngine {
     this.updateParticles(dt);
 
     if (this.phase === 'title') {
+      this.missionGuide?.hide();
       updateTitleCamera(this.camera, this.camCurrentPos, this.camCurrentLook, dt, elapsed);
     } else if (this.phase === 'playing') {
       if (this.punchCooldown > 0) this.punchCooldown = Math.max(0, this.punchCooldown - rawClamped);
@@ -1681,6 +1725,7 @@ export class ParisEngine {
       }
 
       if (this.inspectingMonumentId) {
+        this.missionGuide?.hide();
         this.inspectOrbitAngle = updateInspectionCamera(
           this.camera,
           this.camCurrentPos,
@@ -1699,7 +1744,7 @@ export class ParisEngine {
               heldKeys: this.heldKeys,
               touchKeys: this.touchKeys,
               garageSave: this.garageSave,
-              storefrontColliders: this.interiors?.storefrontColliders ?? [],
+              storefrontColliders: this.worldObstacleColliders,
               radarFlashes: this.radarFlashes,
               radarFlashTimers: this.radarFlashTimers,
               radarCooldowns: this.radarCooldowns,
@@ -1736,7 +1781,7 @@ export class ParisEngine {
             this.touchKeys,
             this.drvState.camYaw,
             this.insideBuilding,
-            this.interiors?.storefrontColliders ?? [],
+            this.worldObstacleColliders,
             this.sound,
             dt
           );
@@ -1752,7 +1797,7 @@ export class ParisEngine {
               playerHealth: this.playerHealth,
               pinnedTimer: this.pinnedTimer,
               wantedStars: this.drvState.wantedStars,
-              storefrontColliders: this.interiors?.storefrontColliders ?? [],
+              storefrontColliders: this.worldObstacleColliders,
               sound: this.sound,
               onAddWantedStar: (delta) => this.addWantedStar(delta),
               onToast: (msg) => this.callbacks.onToast(msg),
@@ -1835,6 +1880,9 @@ export class ParisEngine {
             onUpdateCheckpointVisual: () => this.updateMissionCheckpointVisual(),
             onSpawnBurst: (x, y, z, col, count) => this.spawnBurst(x, y, z, col, count),
             onToast: (msg) => this.callbacks.onToast(msg),
+            onIntroCompleted: () => {
+              this.suggestGarageUpgrade = true;
+            },
           },
           dt
         );
@@ -1857,6 +1905,11 @@ export class ParisEngine {
           focus,
           inVehicle: Boolean(this.activeVehicle),
           speedNorm,
+          nitroActive: this.drvState.nitroActive,
+          headingRad: this.activeVehicle ? this.activeVehicle.yaw : this.footState.playerYaw,
+          travelYawRad: this.activeVehicle
+            ? this.activeVehicle.yaw - this.drvState.driftSlipAngle
+            : this.footState.playerYaw,
           cameraMode: this.cameraMode,
           insideBuilding: this.insideBuilding,
           camYaw: this.drvState.camYaw,
@@ -1865,8 +1918,26 @@ export class ParisEngine {
           camShake: this.camShake,
           dt,
         });
+
+        if (this.missionGuide) {
+          if (this.insideBuilding) {
+            this.missionGuide.hide();
+          } else {
+            const target = resolveMissionGuideTarget(
+              this.activeMissionId,
+              this.activeMissionStepIndex,
+              this.drvState.challengeRadars,
+              this.drvState.challengeJumps,
+              focus.x,
+              focus.z
+            );
+            this.missionGuide.update(focus, target, Boolean(this.activeVehicle?.isBoat), dt);
+          }
+        }
       }
       this.checkProximityAndCollectibles();
+    } else {
+      this.missionGuide?.hide();
     }
 
     this.renderer.render(this.scene, this.camera);
@@ -1913,6 +1984,7 @@ export class ParisEngine {
     if (this.mats && this.textures) {
       this.mats.waterUniforms.uTime.value = elapsed;
       this.textures.waterNormalMap.offset.x = (elapsed * 0.015) % 1;
+      this.textures.waterNormalMap.offset.y = (elapsed * 0.008) % 1;
     }
     if (this.city) {
       for (const b of this.city.bateaux) {
@@ -2146,6 +2218,9 @@ export class ParisEngine {
       this.drvState.challengeJumps,
       this.drvState.challengeDriftScore
     );
+    const activeMissionControlHint = activeMission
+      ? activeMission.steps[this.activeMissionStepIndex]?.controlHint ?? null
+      : null;
 
     this.callbacks.onHudUpdate({
       phase: this.phase,
@@ -2173,6 +2248,7 @@ export class ParisEngine {
       activeMissionId: this.activeMissionId,
       activeMissionStepIndex: this.activeMissionStepIndex,
       activeMissionLabel,
+      activeMissionControlHint,
       activeMissionTimer: Math.max(0, Math.ceil(this.activeMissionTimer)),
       activeChallengeProgress: activeMission
         ? {
@@ -2182,6 +2258,7 @@ export class ParisEngine {
             evadeTimerSec: Math.round(this.challengeEvadeClock),
           }
         : null,
+      suggestGarageUpgrade: this.suggestGarageUpgrade,
       timeOfDay: this.currentTimeOfDay,
       cameraMode: this.cameraMode,
       inspectingMonumentId: this.inspectingMonumentId,
@@ -2189,6 +2266,7 @@ export class ParisEngine {
       playerX: pos.x,
       playerZ: pos.z,
       isSprinting: this.heldKeys.has('ShiftLeft') || this.heldKeys.has('ShiftRight'),
+      isBraking: this.drvState.isBraking,
       inVehicle: Boolean(this.activeVehicle),
       inBoat: Boolean(this.activeVehicle?.isBoat),
       inBike: Boolean(this.activeVehicle?.isBike),

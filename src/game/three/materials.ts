@@ -18,10 +18,15 @@ export interface ParisMaterials {
   roseGlass: THREE.MeshStandardMaterial;
   lawn: THREE.MeshStandardMaterial;
   seineWater: THREE.MeshPhysicalMaterial;
+  riverBed: THREE.MeshStandardMaterial;
+  missionGuide: THREE.MeshBasicMaterial;
   foliage: THREE.MeshStandardMaterial;
   bark: THREE.MeshStandardMaterial;
   lampGlow: THREE.MeshStandardMaterial;
   medallionGold: THREE.MeshPhysicalMaterial;
+  wroughtIron: THREE.MeshStandardMaterial;
+  terracottaChimney: THREE.MeshStandardMaterial;
+  sidewalkStone: THREE.MeshStandardMaterial;
   waterUniforms: { uTime: { value: number } };
   setNightFactor: (nightFactor: number) => void;
   dispose: () => void;
@@ -180,14 +185,16 @@ export function createParisMaterials(
   const waterUniforms = { uTime: { value: 0 } };
   const seineWater = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0x224c5c,
+      color: 0x1a5f78,
       roughness: 0.14,
-      metalness: 0.12,
+      metalness: 0.16,
       normalMap: textures.waterNormalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.1,
-      envMapIntensity: 1.25,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.08,
+      transparent: true,
+      opacity: 0.91,
+      envMapIntensity: 1.45,
     })
   );
 
@@ -206,6 +213,27 @@ export function createParisMaterials(
                         + cos(position.z * 0.25 + uTime * 1.1) * 0.04;`
       );
   };
+
+  const riverBed = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x0b1e28,
+      roughness: 0.95,
+      metalness: 0.02,
+    })
+  );
+
+  const missionGuide = reg(
+    new THREE.MeshBasicMaterial({
+      map: textures.guideArrowMap,
+      transparent: true,
+      opacity: 0.94,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
 
   const foliage = reg(
     new THREE.MeshStandardMaterial({
@@ -243,6 +271,30 @@ export function createParisMaterials(
     })
   );
 
+  const wroughtIron = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x1d2228,
+      roughness: 0.42,
+      metalness: 0.72,
+    })
+  );
+
+  const terracottaChimney = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xb56747,
+      roughness: 0.84,
+      metalness: 0.04,
+    })
+  );
+
+  const sidewalkStone = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x9b958b,
+      roughness: 0.86,
+      metalness: 0.04,
+    })
+  );
+
   const setNightFactor = (nightFactor: number) => {
     haussmannFacade.emissiveIntensity = THREE.MathUtils.lerp(0.05, 1.15, nightFactor);
     lampGlow.emissiveIntensity = THREE.MathUtils.lerp(0.25, 2.6, nightFactor);
@@ -266,10 +318,15 @@ export function createParisMaterials(
     roseGlass,
     lawn,
     seineWater,
+    riverBed,
+    missionGuide,
     foliage,
     bark,
     lampGlow,
     medallionGold,
+    wroughtIron,
+    terracottaChimney,
+    sidewalkStone,
     waterUniforms,
     setNightFactor,
     dispose: () => {

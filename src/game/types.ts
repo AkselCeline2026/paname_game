@@ -88,6 +88,9 @@ export interface MissionStep {
   label: string;
   target: [number, number, number];
   radius: number;
+  requireVehicleMount?: boolean;
+  controlHint?: string;
+  narrativeLine?: string;
 }
 
 export interface MissionDefinition {
@@ -95,6 +98,7 @@ export interface MissionDefinition {
   zoneId: TerritoryZoneId;
   theme: ChallengeTheme;
   challengeKind?: ChallengeKind;
+  isIntro?: boolean;
   title: string;
   subtitle: string;
   rewardCash: number;
@@ -288,8 +292,10 @@ export interface HudSnapshot {
   activeMissionId: string | null;
   activeMissionStepIndex: number;
   activeMissionLabel: string | null;
+  activeMissionControlHint: string | null;
   activeMissionTimer: number;
   activeChallengeProgress: ActiveChallengeProgress | null;
+  suggestGarageUpgrade: boolean;
   timeOfDay: TimeOfDay;
   cameraMode: CameraMode;
   inspectingMonumentId: MonumentId | null;
@@ -297,6 +303,7 @@ export interface HudSnapshot {
   playerX: number;
   playerZ: number;
   isSprinting: boolean;
+  isBraking?: boolean;
   inVehicle: boolean;
   inBoat: boolean;
   inBike: boolean;

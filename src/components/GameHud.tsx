@@ -33,6 +33,7 @@ interface GameHudProps {
   onToggleMute: () => void;
   onOpenCodex: (monumentId?: MonumentId) => void;
   onOpenGarage: () => void;
+  onDismissGarageSuggestion: () => void;
   onOpenPause: () => void;
   onChangeTime: (tod: TimeOfDay) => void;
   onChangeCamera: (mode: CameraMode) => void;
@@ -71,6 +72,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onToggleMute,
   onOpenCodex,
   onOpenGarage,
+  onDismissGarageSuggestion,
   onOpenPause,
   onChangeTime,
   onChangeCamera,
@@ -154,16 +156,29 @@ export const GameHud: React.FC<GameHudProps> = ({
 
           {hud.activeMissionLabel && (
             <div
-              className="px-4 py-2 rounded-lg border border-[#38bdf8]/45 text-xs text-[#F8F5EE] max-w-[300px]"
-              style={{ backgroundColor: 'rgba(17, 19, 24, 0.9)' }}
+              className="px-4 py-2 rounded-lg border border-[#38bdf8]/45 text-xs text-[#F8F5EE] max-w-[315px]"
+              style={{ backgroundColor: 'rgba(17, 19, 24, 0.92)' }}
             >
               <div className="flex items-center justify-between gap-4">
-                <span className="font-medium text-[#38bdf8]">Défi en cours</span>
-                <span className="font-mono-tabular font-semibold text-[#F8F5EE]">
+                <span className="font-medium text-[#38bdf8] truncate">
+                  {activeMission
+                    ? `${activeMission.title}${
+                        activeMission.steps.length > 1
+                          ? ` · ${hud.activeMissionStepIndex + 1}/${activeMission.steps.length}`
+                          : ''
+                      }`
+                    : 'Défi en cours'}
+                </span>
+                <span className="font-mono-tabular font-semibold text-[#F8F5EE] shrink-0">
                   {hud.activeMissionTimer} s
                 </span>
               </div>
-              <p className="mt-0.5 text-[#E3DDD0]">{hud.activeMissionLabel}</p>
+              <p className="mt-0.5 text-[#F8F5EE] font-medium">{hud.activeMissionLabel}</p>
+              {hud.activeMissionControlHint && (
+                <p className="mt-1 text-[11px] text-[#E7B85A] leading-snug">
+                  {hud.activeMissionControlHint}
+                </p>
+              )}
               {hud.activeChallengeProgress && activeMission?.challengeKind === 'stunt-radar' && (
                 <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[#E7B85A] font-mono-tabular">
                   <span>
@@ -183,6 +198,39 @@ export const GameHud: React.FC<GameHudProps> = ({
                   Tenir encore {Math.max(0, hud.activeMissionTimer)} s sous alerte police
                 </div>
               )}
+            </div>
+          )}
+
+          {hud.suggestGarageUpgrade && !hud.activeMissionLabel && (
+            <div
+              className="pointer-events-auto px-4 py-2.5 rounded-lg border border-[#E7B85A]/65 text-xs text-[#F8F5EE] max-w-[315px] shadow-lg"
+              style={{ backgroundColor: 'rgba(17, 19, 24, 0.94)' }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-[#E7B85A]">
+                    Première paie reçue : {hud.cash.toLocaleString('fr-FR')} €
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[#D5CFC2] leading-snug">
+                    Passez au Garage pour booster votre moteur, Nitro ou débloquer la Fourgonnette.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onDismissGarageSuggestion}
+                  aria-label="Fermer la suggestion"
+                  className="cursor-pointer text-[#9B9488] hover:text-white text-xs px-1"
+                >
+                  ×
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenGarage}
+                className="cursor-pointer mt-2 w-full py-1.5 px-3 rounded-md bg-[#E7B85A] hover:bg-[#f0c770] text-[#14161C] font-semibold text-xs transition-colors"
+              >
+                Ouvrir le Garage (B)
+              </button>
             </div>
           )}
 
@@ -741,9 +789,16 @@ export const GameHud: React.FC<GameHudProps> = ({
               <div className="text-[11px] text-[#E7B85A] font-medium truncate max-w-[150px]">
                 {hud.vehicleName}
               </div>
-              <div className="mt-0.5 font-mono-tabular text-xl sm:text-2xl font-semibold text-[#F8F5EE] leading-none">
-                {hud.speedKmh}{' '}
-                <span className="text-xs font-normal text-[#B9B2A4]">km/h</span>
+              <div className="mt-0.5 flex items-baseline justify-end gap-1.5 font-mono-tabular text-xl sm:text-2xl font-semibold text-[#F8F5EE] leading-none">
+                {hud.isBraking && (
+                  <span className="text-[10px] font-semibold tracking-wider text-rose-400">
+                    FREIN
+                  </span>
+                )}
+                <span>
+                  {hud.speedKmh}{' '}
+                  <span className="text-xs font-normal text-[#B9B2A4]">km/h</span>
+                </span>
               </div>
 
               {!hud.inBike && !hud.inBoat && (

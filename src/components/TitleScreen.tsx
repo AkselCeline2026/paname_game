@@ -1,13 +1,17 @@
 import React from 'react';
-import { Car, Flame, Compass } from 'lucide-react';
+import { Car, Flame, Compass, Package } from 'lucide-react';
 
 interface TitleScreenProps {
+  introCompleted: boolean;
+  onStartCourierCampaign: () => void;
   onStartFreeMode: () => void;
   onStartChallengesMode: () => void;
   onOpenGarage: () => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
+  introCompleted,
+  onStartCourierCampaign,
   onStartFreeMode,
   onStartChallengesMode,
   onOpenGarage,
@@ -43,7 +47,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </svg>
 
         <p className="text-xs tracking-[0.26em] uppercase text-[#E7B85A] font-medium mb-1.5">
-          Paris 75 · Secteurs 93 & 94 · Action 3D
+          Coursier Paname · Paris 75 · Secteurs 93 & 94
         </p>
 
         <h1
@@ -54,8 +58,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </h1>
 
         <p className="mt-2.5 text-sm sm:text-base text-[#EAE4D7] max-w-xl leading-relaxed">
-          Choisissez votre rythme : explorez Paris librement ou enchaînez des défis nerveux
-          d’évasion, de livraison express, de radars et de cascades pour remplir votre garage.
+          Enfourchez votre scooter entre les avenues haussmanniennes, livrez vos colis urgents
+          aux commerçants parisiens et préparez vos véhicules au garage.
         </p>
       </div>
 
@@ -70,11 +74,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
-            onClick={onStartFreeMode}
+            onClick={onStartCourierCampaign}
             className="cursor-pointer flex items-center gap-2 px-6 py-3 rounded-lg bg-[#E7B85A] hover:bg-[#f0c770] active:scale-[0.98] text-[#14161C] font-semibold text-sm sm:text-base tracking-wide shadow-lg transition-transform duration-150 whitespace-nowrap"
           >
-            <Compass className="w-4 h-4" />
-            <span>Mode Libre · Explorer</span>
+            <Package className="w-4 h-4" />
+            <span>
+              {introCompleted
+                ? 'Reprendre la route · Paname'
+                : 'Prendre son service · Premier Colis'}
+            </span>
           </button>
 
           <button
@@ -83,7 +91,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             className="cursor-pointer flex items-center gap-2 px-5 py-3 rounded-lg border border-sky-400/60 bg-[#141822]/90 hover:border-sky-300 text-[#F8F5EE] font-semibold text-sm sm:text-base tracking-wide shadow-lg transition-colors whitespace-nowrap"
           >
             <Flame className="w-4 h-4 text-sky-300" />
-            <span>Mode Défis Express (1–2 min)</span>
+            <span>Contrats & Défis Express</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onStartFreeMode}
+            className="cursor-pointer flex items-center gap-2 px-4 py-3 rounded-lg border border-white/20 bg-[#141822]/90 hover:border-[#E7B85A]/60 text-[#EAE4D7] font-medium text-sm tracking-wide transition-colors whitespace-nowrap"
+          >
+            <Compass className="w-4 h-4 text-[#E7B85A]" />
+            <span>Mode Libre</span>
           </button>
 
           <button
@@ -97,7 +114,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         <p className="text-xs sm:text-sm text-[#D6CFC2] tracking-wide text-center">
-          ZQSD Bouger · Shift Nitro · Espace Drift · F Voler / Vélib’ · E Parler / Entrer · B Garage · R Radio
+          ZQSD Conduire · Shift Nitro · Espace Drift · F Monter / Vélib’ · E Parler / Entrer · B Garage · R Radio
         </p>
       </div>
     </div>

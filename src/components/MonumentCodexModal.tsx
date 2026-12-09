@@ -87,6 +87,15 @@ export const MonumentCodexModal: React.FC<MonumentCodexModalProps> = ({
     }
   };
 
+  const courierRank =
+    completedMissions.length >= 6
+      ? 'Légende de Paname'
+      : completedMissions.length >= 3
+      ? 'Coursier Confirmé'
+      : completedMissions.length >= 1
+      ? 'Coursier Actif'
+      : 'Nouveau Coursier';
+
   return (
     <div
       className="fixed inset-0 z-30 flex items-center justify-center p-4 sm:p-6"
@@ -97,10 +106,11 @@ export const MonumentCodexModal: React.FC<MonumentCodexModalProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-white/10">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight">
-              Dossier Paris · Défis, Records & Monuments
+              Réseau Coursier · Contrats, Records & Monuments
             </h2>
             <p className="text-xs text-[#B9B2A4] mt-0.5 tabular-nums">
-              {completedMissions.length}/{MISSIONS.length} défis · {discoveredMonuments.length}/6
+              Rang : <strong className="text-[#E7B85A]">{courierRank}</strong> ·{' '}
+              {completedMissions.length}/{MISSIONS.length} contrats · {discoveredMonuments.length}/6
               monuments · {collectedMedallions.length}/18 médaillons
             </p>
           </div>
@@ -116,7 +126,7 @@ export const MonumentCodexModal: React.FC<MonumentCodexModalProps> = ({
                     : 'text-[#D5CFC2] hover:text-white'
                 }`}
               >
-                Défis Express
+                Contrats & Défis
               </button>
               <button
                 type="button"

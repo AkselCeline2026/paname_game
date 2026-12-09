@@ -213,6 +213,9 @@ export interface GameplayCameraParams {
   focus: THREE.Vector3;
   inVehicle: boolean;
   speedNorm: number;
+  nitroActive?: boolean;
+  headingRad?: number;
+  travelYawRad?: number;
   cameraMode: CameraMode;
   insideBuilding: EnterableBuildingDefinition | null;
   camYaw: number;
@@ -230,6 +233,9 @@ export function updateGameplayCamera(params: GameplayCameraParams): number {
     focus,
     inVehicle,
     speedNorm,
+    nitroActive = false,
+    headingRad,
+    travelYawRad,
     cameraMode,
     insideBuilding,
     camYaw,
@@ -239,7 +245,8 @@ export function updateGameplayCamera(params: GameplayCameraParams): number {
   } = params;
   let { camShake } = params;
 
-  const desiredFov = cameraMode === 'aerial' ? 54 : 54 + speedNorm * 13;
+  const desiredFov =
+    cameraMode === 'aerial' ? 54 : 54 + speedNorm * 11 + (nitroActive ? 4 : 0);
   if (Math.abs(camera.fov - desiredFov) > 0.05) {
     camera.fov = THREE.MathUtils.damp(camera.fov, desiredFov, 7, dt);
     camera.updateProjectionMatrix();
@@ -265,9 +272,11 @@ export function updateGameplayCamera(params: GameplayCameraParams): number {
     );
     _camLookDesired.set(focus.x, focus.y + 2, focus.z);
   } else {
-    const dist = inVehicle ? Math.max(12.5, camDistance) : camDistance;
+    const dist = inVehicle
+      ? Math.max(11.8, camDistance) + speedNorm * 2.1 + (nitroActive ? 1.1 : 0)
+      : camDistance;
     const horizDist = Math.cos(camPitch) * dist;
-    const vertDist = Math.sin(camPitch) * dist + (inVehicle ? 2.4 : 2.6);
+    const vertDist = Math.sin(camPitch) * dist + (inVehicle ? 2.35 + speedNorm * 0.35 : 2.6);
     _camDesired.set(
       focus.x + Math.sin(camYaw) * horizDist,
       focus.y + vertDist,
@@ -277,12 +286,21 @@ export function updateGameplayCamera(params: GameplayCameraParams): number {
     if (_camDesired.y < camGround + 1.5) {
       _camDesired.y = camGround + 1.5;
     }
-    _camLookDesired.set(focus.x, focus.y + (inVehicle ? 1.6 : 2.1), focus.z);
+
+    const lookYaw = travelYawRad ?? headingRad ?? camYaw + Math.PI;
+    const lookAhead = inVehicle ? speedNorm * 2.8 : 0;
+    _camLookDesired.set(
+      focus.x + Math.sin(lookYaw) * lookAhead,
+      focus.y + (inVehicle ? 1.55 : 2.1),
+      focus.z + Math.cos(lookYaw) * lookAhead
+    );
   }
 
-  const k = 1 - Math.exp(-9.5 * dt);
-  camCurrentPos.lerp(_camDesired, k);
-  camCurrentLook.lerp(_camLookDesired, k);
+  const posDamp = inVehicle && cameraMode === 'third-person' ? 8.5 : 10.0;
+  const kPos = 1 - Math.exp(-posDamp * dt);
+  const kLook = 1 - Math.exp(-11.5 * dt);
+  camCurrentPos.lerp(_camDesired, kPos);
+  camCurrentLook.lerp(_camLookDesired, kLook);
 
   if (camShake > 0.001) {
     camShake = Math.max(0, camShake - dt * 2.5);

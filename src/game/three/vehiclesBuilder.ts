@@ -12,56 +12,128 @@ import {
 import { VehicleKind } from '../types';
 import { markShared } from './disposeUtils';
 
+export interface VehicleHandlingProfile {
+  brakeDecel: number;
+  coastDamping: number;
+  driftGrip: number;
+  maxSlipRad: number;
+  rollFactor: number;
+  pitchFactor: number;
+  highSpeedSteerScale: number;
+  collisionRadius: number;
+}
+
 export interface VehicleStats {
   label: string;
   maxSpeed: number;
   accel: number;
   turnRate: number;
   colorHex: number;
+  handling: VehicleHandlingProfile;
 }
 
 export const VEHICLE_SPECS: Record<VehicleKind, VehicleStats> = {
   sport: {
     label: 'Coupé Élégance GT',
-    maxSpeed: 42,
-    accel: 34,
-    turnRate: 2.5,
+    maxSpeed: 45,
+    accel: 38,
+    turnRate: 2.55,
     colorHex: 0xb82428,
+    handling: {
+      brakeDecel: 48,
+      coastDamping: 1.4,
+      driftGrip: 4.5,
+      maxSlipRad: 0.56,
+      rollFactor: 0.045,
+      pitchFactor: 0.032,
+      highSpeedSteerScale: 0.72,
+      collisionRadius: 1.55,
+    },
   },
   taxi: {
     label: 'Taxi Parisien G7',
-    maxSpeed: 31,
-    accel: 24,
-    turnRate: 2.35,
+    maxSpeed: 32,
+    accel: 25,
+    turnRate: 2.4,
     colorHex: 0x20252d,
+    handling: {
+      brakeDecel: 34,
+      coastDamping: 1.8,
+      driftGrip: 7.2,
+      maxSlipRad: 0.34,
+      rollFactor: 0.095,
+      pitchFactor: 0.045,
+      highSpeedSteerScale: 0.82,
+      collisionRadius: 1.5,
+    },
   },
   vintage2cv: {
     label: 'Deuche Rétro 1968',
-    maxSpeed: 24,
-    accel: 19,
-    turnRate: 2.65,
+    maxSpeed: 25,
+    accel: 18,
+    turnRate: 2.75,
     colorHex: 0x5c859e,
+    handling: {
+      brakeDecel: 26,
+      coastDamping: 1.35,
+      driftGrip: 6.4,
+      maxSlipRad: 0.38,
+      rollFactor: 0.22,
+      pitchFactor: 0.085,
+      highSpeedSteerScale: 0.92,
+      collisionRadius: 1.32,
+    },
   },
   sedan: {
     label: 'Berline Haussmann',
-    maxSpeed: 29,
+    maxSpeed: 30,
     accel: 22,
     turnRate: 2.25,
     colorHex: 0x3b4856,
+    handling: {
+      brakeDecel: 32,
+      coastDamping: 1.7,
+      driftGrip: 7.4,
+      maxSlipRad: 0.3,
+      rollFactor: 0.09,
+      pitchFactor: 0.042,
+      highSpeedSteerScale: 0.82,
+      collisionRadius: 1.5,
+    },
   },
   police: {
     label: 'Police Nationale',
-    maxSpeed: 36,
-    accel: 30,
+    maxSpeed: 37,
+    accel: 31,
     turnRate: 2.55,
     colorHex: 0xf4f5f7,
+    handling: {
+      brakeDecel: 38,
+      coastDamping: 1.65,
+      driftGrip: 7.8,
+      maxSlipRad: 0.34,
+      rollFactor: 0.08,
+      pitchFactor: 0.04,
+      highSpeedSteerScale: 0.8,
+      collisionRadius: 1.5,
+    },
   },
   scooter: {
     label: 'Scooter Paname 300',
     maxSpeed: 35,
-    accel: 32,
-    turnRate: 3.4,
+    accel: 36,
+    turnRate: 3.65,
     colorHex: 0x15803d,
+    handling: {
+      brakeDecel: 42,
+      coastDamping: 2.3,
+      driftGrip: 13.5,
+      maxSlipRad: 0.14,
+      rollFactor: 0.42,
+      pitchFactor: 0.055,
+      highSpeedSteerScale: 0.86,
+      collisionRadius: 0.82,
+    },
   },
   boat: {
     label: 'Hors-Bord de la Seine',
@@ -69,34 +141,84 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleStats> = {
     accel: 26,
     turnRate: 2.1,
     colorHex: 0x7c3f1c,
+    handling: {
+      brakeDecel: 22,
+      coastDamping: 1.2,
+      driftGrip: 3.8,
+      maxSlipRad: 0.42,
+      rollFactor: 0.18,
+      pitchFactor: 0.09,
+      highSpeedSteerScale: 0.85,
+      collisionRadius: 1.8,
+    },
   },
   bike: {
     label: 'Vélib’ Métropole',
     maxSpeed: 23,
-    accel: 26,
-    turnRate: 3.6,
+    accel: 28,
+    turnRate: 3.8,
     colorHex: 0x0f9d6e,
+    handling: {
+      brakeDecel: 34,
+      coastDamping: 2.6,
+      driftGrip: 15,
+      maxSlipRad: 0.08,
+      rollFactor: 0.34,
+      pitchFactor: 0.03,
+      highSpeedSteerScale: 0.94,
+      collisionRadius: 0.65,
+    },
   },
   undercover: {
     label: 'Berline Banalisée BAC',
-    maxSpeed: 39,
-    accel: 32,
+    maxSpeed: 40,
+    accel: 33,
     turnRate: 2.65,
     colorHex: 0x1a202b,
+    handling: {
+      brakeDecel: 42,
+      coastDamping: 1.55,
+      driftGrip: 6.2,
+      maxSlipRad: 0.4,
+      rollFactor: 0.065,
+      pitchFactor: 0.038,
+      highSpeedSteerScale: 0.78,
+      collisionRadius: 1.5,
+    },
   },
   van: {
     label: 'Fourgonnette Paname Express',
     maxSpeed: 28,
-    accel: 21,
-    turnRate: 2.05,
+    accel: 20,
+    turnRate: 2.0,
     colorHex: 0xf1f2ee,
+    handling: {
+      brakeDecel: 25,
+      coastDamping: 1.45,
+      driftGrip: 8.2,
+      maxSlipRad: 0.24,
+      rollFactor: 0.12,
+      pitchFactor: 0.055,
+      highSpeedSteerScale: 0.84,
+      collisionRadius: 1.65,
+    },
   },
   vtc: {
     label: 'Berline VTC Électrique',
-    maxSpeed: 36,
-    accel: 31,
+    maxSpeed: 37,
+    accel: 34,
     turnRate: 2.55,
     colorHex: 0x171a21,
+    handling: {
+      brakeDecel: 40,
+      coastDamping: 2.0,
+      driftGrip: 8.6,
+      maxSlipRad: 0.28,
+      rollFactor: 0.06,
+      pitchFactor: 0.03,
+      highSpeedSteerScale: 0.8,
+      collisionRadius: 1.5,
+    },
   },
 };
 
@@ -118,6 +240,7 @@ export interface BuiltVehicle {
   maxSpeed: number;
   accel: number;
   turnRate: number;
+  handling: VehicleHandlingProfile;
   isPolice: boolean;
   isUndercover: boolean;
   isScooter: boolean;
@@ -560,6 +683,7 @@ export function createVehicleMesh(
       maxSpeed: spec.maxSpeed,
       accel: spec.accel,
       turnRate: spec.turnRate,
+      handling: spec.handling,
       isPolice: false,
       isUndercover: false,
       isScooter: true,
@@ -704,6 +828,7 @@ export function createVehicleMesh(
       maxSpeed: spec.maxSpeed,
       accel: spec.accel,
       turnRate: spec.turnRate,
+      handling: spec.handling,
       isPolice: false,
       isUndercover: false,
       isScooter: false,
@@ -820,6 +945,7 @@ export function createVehicleMesh(
       maxSpeed: spec.maxSpeed,
       accel: spec.accel,
       turnRate: spec.turnRate,
+      handling: spec.handling,
       isPolice: false,
       isUndercover: false,
       isScooter: false,
@@ -1082,6 +1208,7 @@ export function createVehicleMesh(
     maxSpeed: spec.maxSpeed,
     accel: spec.accel,
     turnRate: spec.turnRate,
+    handling: spec.handling,
     isPolice: kind === 'police' || kind === 'undercover',
     isUndercover: kind === 'undercover',
     isScooter: false,

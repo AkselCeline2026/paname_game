@@ -7,6 +7,14 @@ export interface BoxCollider {
   maxZ: number;
 }
 
+export interface CollisionResolution {
+  x: number;
+  z: number;
+  hit: boolean;
+  normalX: number;
+  normalZ: number;
+}
+
 export function resolveWorldCollisions(
   nx: number,
   nz: number,
@@ -15,14 +23,23 @@ export function resolveWorldCollisions(
   prevX: number,
   prevZ: number,
   extraBoxes: BoxCollider[] = []
-): { x: number; z: number } {
+): CollisionResolution {
   let x = nx;
   let z = nz;
+  let hit = false;
+  let normalX = 0;
+  let normalZ = 0;
 
   if (isInSeineWater(x, z)) {
-    if (!isInSeineWater(prevX, z)) x = prevX;
-    else if (!isInSeineWater(x, prevZ)) z = prevZ;
-    else {
+    hit = true;
+    if (!isInSeineWater(prevX, z)) {
+      normalX = prevX < x ? -1 : 1;
+      x = prevX;
+    } else if (!isInSeineWater(x, prevZ)) {
+      normalZ = prevZ < z ? -1 : 1;
+      z = prevZ;
+    } else {
+      normalZ = prevZ < z ? -1 : 1;
       x = prevX;
       z = prevZ;
     }
@@ -31,6 +48,12 @@ export function resolveWorldCollisions(
   const prevGround = groundHeightAt(prevX, prevZ);
   const nextGround = groundHeightAt(x, z);
   if (nextGround - prevGround > 1.35 && py < nextGround - 0.8) {
+    hit = true;
+    const dx = prevX - x;
+    const dz = prevZ - z;
+    const d = Math.hypot(dx, dz) || 1;
+    normalX += dx / d;
+    normalZ += dz / d;
     x = prevX;
     z = prevZ;
   }
@@ -41,15 +64,25 @@ export function resolveWorldCollisions(
     const minZ = box.minZ - entityRadius;
     const maxZ = box.maxZ + entityRadius;
     if (x > minX && x < maxX && z > minZ && z < maxZ) {
+      hit = true;
       const dLeft = Math.abs(x - minX);
       const dRight = Math.abs(maxX - x);
       const dTop = Math.abs(z - minZ);
       const dBottom = Math.abs(maxZ - z);
       const m = Math.min(dLeft, dRight, dTop, dBottom);
-      if (m === dLeft) x = minX;
-      else if (m === dRight) x = maxX;
-      else if (m === dTop) z = minZ;
-      else z = maxZ;
+      if (m === dLeft) {
+        x = minX;
+        normalX -= 1;
+      } else if (m === dRight) {
+        x = maxX;
+        normalX += 1;
+      } else if (m === dTop) {
+        z = minZ;
+        normalZ -= 1;
+      } else {
+        z = maxZ;
+        normalZ += 1;
+      }
     }
   };
 
@@ -62,10 +95,21 @@ export function resolveWorldCollisions(
     const dist = Math.hypot(dx, dz);
     const minDist = cyl.radius + entityRadius;
     if (dist < minDist && dist > 0.0001) {
-      x = cyl.x + (dx / dist) * minDist;
-      z = cyl.z + (dz / dist) * minDist;
+      hit = true;
+      const cxN = dx / dist;
+      const czN = dz / dist;
+      x = cyl.x + cxN * minDist;
+      z = cyl.z + czN * minDist;
+      normalX += cxN;
+      normalZ += czN;
     }
   }
 
-  return { x, z };
+  const nLen = Math.hypot(normalX, normalZ);
+  if (nLen > 0.0001) {
+    normalX /= nLen;
+    normalZ /= nLen;
+  }
+
+  return { x, z, hit, normalX, normalZ };
 }

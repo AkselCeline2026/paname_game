@@ -30,8 +30,10 @@ const INITIAL_HUD: HudSnapshot = {
   activeMissionId: null,
   activeMissionStepIndex: 0,
   activeMissionLabel: null,
+  activeMissionControlHint: null,
   activeMissionTimer: 0,
   activeChallengeProgress: null,
+  suggestGarageUpgrade: false,
   timeOfDay: 'golden',
   cameraMode: 'third-person',
   inspectingMonumentId: null,
@@ -39,6 +41,7 @@ const INITIAL_HUD: HudSnapshot = {
   playerX: -88,
   playerZ: 86,
   isSprinting: false,
+  isBraking: false,
   inVehicle: false,
   inBoat: false,
   inBike: false,
@@ -49,7 +52,7 @@ const INITIAL_HUD: HudSnapshot = {
   nitroActive: false,
   driftComboScore: 0,
   playerHealth: 100,
-  cash: 500,
+  cash: 650,
   wantedStars: 0,
   wantedEvadeProgress: 0,
   roadblockCount: 0,
@@ -186,6 +189,10 @@ export default function App() {
     };
   }, [showToast]);
 
+  const handleStartCourierCampaign = () => {
+    engineRef.current?.startCourierCampaign();
+  };
+
   const handleStartFreeMode = () => {
     engineRef.current?.startExploring();
   };
@@ -268,6 +275,8 @@ export default function App() {
 
       {hud.phase === 'title' && (
         <TitleScreen
+          introCompleted={hud.completedMissions.includes('mission-intro-coursier')}
+          onStartCourierCampaign={handleStartCourierCampaign}
           onStartFreeMode={handleStartFreeMode}
           onStartChallengesMode={handleStartChallengesMode}
           onOpenGarage={handleOpenGarageFromTitle}
@@ -284,6 +293,7 @@ export default function App() {
           onToggleMute={handleToggleMute}
           onOpenCodex={handleOpenCodex}
           onOpenGarage={() => engineRef.current?.setPhase('garage')}
+          onDismissGarageSuggestion={() => engineRef.current?.dismissGarageSuggestion()}
           onOpenPause={() => engineRef.current?.setPhase('paused')}
           onChangeTime={handleChangeTime}
           onChangeCamera={handleChangeCamera}

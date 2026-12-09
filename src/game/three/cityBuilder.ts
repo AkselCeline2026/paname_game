@@ -1,5 +1,17 @@
 import * as THREE from 'three';
-import { MEDALLIONS } from '../data/monuments';
+import {
+  GARAGE_SPOTS,
+  MEDALLIONS,
+  METRO_STATIONS,
+  MISSIONS,
+  ROADBLOCK_SPOTS,
+  ROADWORK_ZONES,
+  SPEED_RADARS,
+  STUNT_RAMPS,
+  TERRACE_SPOTS,
+  VELIB_STATIONS,
+} from '../data/monuments';
+import { BoxCollider } from './collisionSystem';
 import { ParisMaterials } from './materials';
 import {
   BRIDGES,
@@ -14,22 +26,92 @@ export interface CityBuildResult {
   medallionMeshes: Map<string, THREE.Group>;
   bateaux: { mesh: THREE.Group; speed: number; baseX: number; dir: 1 | -1 }[];
   discoveryRings: Map<string, THREE.Mesh>;
+  buildingColliders: BoxCollider[];
 }
 
 const _dummy = new THREE.Object3D();
 const _color = new THREE.Color();
 
+function distPointToSegmentSq(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number
+): number {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const lenSq = abx * abx + abz * abz;
+  if (lenSq < 0.0001) return (px - ax) * (px - ax) + (pz - az) * (pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq));
+  const cx = ax + abx * t;
+  const cz = az + abz * t;
+  return (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
+}
+
 export function buildParisCity(mats: ParisMaterials): CityBuildResult {
   const group = new THREE.Group();
   group.name = 'paris-city';
 
-  // 1. Extended Terrain Floor (Cobblestone & Grassy Parks)
-  const groundGeo = new THREE.PlaneGeometry(520, 520, 1, 1);
-  groundGeo.rotateX(-Math.PI / 2);
-  const ground = new THREE.Mesh(groundGeo, mats.cobble);
-  ground.position.y = 0;
-  ground.receiveShadow = true;
-  group.add(ground);
+  // 1. Extended Terrain Floor carved along the winding Seine channel (Rive Droite & Rive Gauche)
+  const xMin = -260;
+  const xMax = 260;
+  const xStep = 4;
+  const xCols = Math.round((xMax - xMin) / xStep);
+
+  const buildCarvedGroundStrip = (isNorth: boolean): THREE.BufferGeometry => {
+    const vertsPerCol = 2;
+    const positions = new Float32Array((xCols + 1) * vertsPerCol * 3);
+    const uvs = new Float32Array((xCols + 1) * vertsPerCol * 2);
+    const indices: number[] = [];
+
+    for (let ix = 0; ix <= xCols; ix++) {
+      const x = xMin + ix * xStep;
+      const cz = seineCenterZ(x);
+      const islandWiden =
+        x > 48 && x < 124 ? Math.sin(((x - 48) / 76) * Math.PI) * 11.5 : 0;
+      const hw = 11.5 + islandWiden;
+      const z0 = isNorth ? -260 : cz + hw;
+      const z1 = isNorth ? cz - hw : 260;
+
+      const baseV = ix * 2;
+      positions[baseV * 3] = x;
+      positions[baseV * 3 + 1] = 0;
+      positions[baseV * 3 + 2] = z0;
+
+      positions[(baseV + 1) * 3] = x;
+      positions[(baseV + 1) * 3 + 1] = 0;
+      positions[(baseV + 1) * 3 + 2] = z1;
+
+      const u = (x + 260) / 520;
+      uvs[baseV * 2] = u;
+      uvs[baseV * 2 + 1] = (260 - z0) / 520;
+      uvs[(baseV + 1) * 2] = u;
+      uvs[(baseV + 1) * 2 + 1] = (260 - z1) / 520;
+
+      if (ix < xCols) {
+        const v00 = baseV;
+        const v01 = baseV + 1;
+        const v10 = baseV + 2;
+        const v11 = baseV + 3;
+        indices.push(v00, v01, v10, v10, v01, v11);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  const northGround = new THREE.Mesh(buildCarvedGroundStrip(true), mats.cobble);
+  northGround.receiveShadow = true;
+  const southGround = new THREE.Mesh(buildCarvedGroundStrip(false), mats.cobble);
+  southGround.receiveShadow = true;
+  group.add(northGround, southGround);
 
   // Champ de Mars green park strip (Eiffel area)
   const champDeMars = new THREE.Mesh(new THREE.BoxGeometry(36, 0.08, 72), mats.lawn);
@@ -64,15 +146,78 @@ export function buildParisCity(mats: ParisMaterials): CityBuildResult {
   }
   group.add(butteGroup);
 
-  // 2. The Winding Seine River Plane (below y = 0)
-  const riverGeo = new THREE.PlaneGeometry(520, 96, 120, 16);
+  // 2. The Winding Seine Riverbed & Animated Water Channel (open below y = 0)
+  const riverBedGeo = new THREE.PlaneGeometry(520, 96, 1, 1);
+  riverBedGeo.rotateX(-Math.PI / 2);
+  const riverBed = new THREE.Mesh(riverBedGeo, mats.riverBed);
+  riverBed.position.set(0, -2.35, 12);
+  riverBed.receiveShadow = true;
+  group.add(riverBed);
+
+  const riverGeo = new THREE.PlaneGeometry(520, 96, 140, 20);
   riverGeo.rotateX(-Math.PI / 2);
   const river = new THREE.Mesh(riverGeo, mats.seineWater);
   river.position.set(0, -1.65, 12);
   river.receiveShadow = true;
   group.add(river);
 
-  // Stone Embankments (Quais de Seine) along North and South riverbanks
+  // Vertical Stone Quay Walls sealing the embankment from ground (y=0.02) down to riverbed (y=-2.25)
+  const buildQuayWall = (isNorth: boolean): THREE.BufferGeometry => {
+    const positions = new Float32Array((xCols + 1) * 2 * 3);
+    const uvs = new Float32Array((xCols + 1) * 2 * 2);
+    const indices: number[] = [];
+
+    for (let ix = 0; ix <= xCols; ix++) {
+      const x = xMin + ix * xStep;
+      const cz = seineCenterZ(x);
+      const islandWiden =
+        x > 48 && x < 124 ? Math.sin(((x - 48) / 76) * Math.PI) * 11.5 : 0;
+      const hw = 11.5 + islandWiden;
+      const bankZ = isNorth ? cz - hw : cz + hw;
+
+      const baseV = ix * 2;
+      positions[baseV * 3] = x;
+      positions[baseV * 3 + 1] = 0.02;
+      positions[baseV * 3 + 2] = bankZ;
+
+      positions[(baseV + 1) * 3] = x;
+      positions[(baseV + 1) * 3 + 1] = -2.25;
+      positions[(baseV + 1) * 3 + 2] = bankZ;
+
+      const u = (x + 260) / 10;
+      uvs[baseV * 2] = u;
+      uvs[baseV * 2 + 1] = 1;
+      uvs[(baseV + 1) * 2] = u;
+      uvs[(baseV + 1) * 2 + 1] = 0;
+
+      if (ix < xCols) {
+        const top0 = baseV;
+        const bot0 = baseV + 1;
+        const top1 = baseV + 2;
+        const bot1 = baseV + 3;
+        if (isNorth) {
+          indices.push(top0, bot0, top1, top1, bot0, bot1);
+        } else {
+          indices.push(top0, top1, bot0, top1, bot1, bot0);
+        }
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  const northQuayWall = new THREE.Mesh(buildQuayWall(true), mats.limestone);
+  northQuayWall.receiveShadow = true;
+  const southQuayWall = new THREE.Mesh(buildQuayWall(false), mats.limestone);
+  southQuayWall.receiveShadow = true;
+  group.add(northQuayWall, southQuayWall);
+
+  // Stone Embankments (Quais de Seine coping ledges) along North and South riverbanks
   const quayPointsNorth: THREE.Vector3[] = [];
   const quayPointsSouth: THREE.Vector3[] = [];
   for (let x = -220; x <= 220; x += 10) {
@@ -117,7 +262,7 @@ export function buildParisCity(mats: ParisMaterials): CityBuildResult {
   ileWall.position.set(86, -0.95, 12);
   group.add(ileWall);
 
-  // 3. Parisian Bridges across the Seine
+  // 3. Parisian Bridges across the Seine (with stone piers standing in the water)
   for (const b of BRIDGES) {
     const bridgeGroup = new THREE.Group();
     const span = b.zEnd - b.zStart;
@@ -153,6 +298,31 @@ export function buildParisCity(mats: ParisMaterials): CityBuildResult {
       });
     }
 
+    // Twin stone piers anchored into the riverbed while keeping central boat span wide open
+    for (const pierT of [0.22, 0.78]) {
+      const pz = b.zStart + pierT * span;
+      const deckY = 0.25 + Math.sin(pierT * Math.PI) * b.archHeight;
+      const pierBottomY = -2.35;
+      const pierTopY = deckY - 0.22;
+      const pierH = pierTopY - pierBottomY;
+      const pier = new THREE.Mesh(
+        new THREE.BoxGeometry(b.width * 0.88, pierH, 1.65),
+        mats.limestone
+      );
+      pier.position.set(b.x, pierBottomY + pierH * 0.5, pz);
+      pier.castShadow = true;
+      pier.receiveShadow = true;
+      bridgeGroup.add(pier);
+
+      const collar = new THREE.Mesh(
+        new THREE.BoxGeometry(b.width * 0.96, 0.65, 2.3),
+        mats.limestone
+      );
+      collar.position.set(b.x, -1.62, pz);
+      collar.receiveShadow = true;
+      bridgeGroup.add(collar);
+    }
+
     // Pont Alexandre III iconic 4 gilded pylon columns
     if (b.ornate) {
       const pylonOffsets: [number, number][] = [
@@ -174,52 +344,80 @@ export function buildParisCity(mats: ParisMaterials): CityBuildResult {
     group.add(bridgeGroup);
   }
 
-  // 4. Champs-Élysées & Main Boulevards (offset +0.025 on Y to prevent Z-fighting)
+  // 4. Champs-Élysées & Main Boulevards + Granite Sidewalks (Trottoirs haussmanniens)
+  const champsAngle = Math.atan2(-69, 44);
   const champsRoad = new THREE.Mesh(new THREE.BoxGeometry(12, 0.05, 86), mats.asphalt);
   champsRoad.position.set(-60, 0.03, -46);
-  champsRoad.rotation.y = Math.atan2(-69, 44); // Connecting Arc to Concorde
+  champsRoad.rotation.y = champsAngle; // Connecting Arc to Concorde
   champsRoad.receiveShadow = true;
   group.add(champsRoad);
 
-  const rivoliRoad = new THREE.Mesh(new THREE.BoxGeometry(170, 0.05, 9), mats.asphalt);
+  const rivoliRoad = new THREE.Mesh(new THREE.BoxGeometry(178, 0.05, 9), mats.asphalt);
   rivoliRoad.position.set(22, 0.03, -58);
   rivoliRoad.receiveShadow = true;
   group.add(rivoliRoad);
 
-  // 5. Instanced Haussmannian City Blocks (background urban fabric around monuments)
+  // Raised Parisian granite sidewalk strips flanking Rue de Rivoli
+  [-52.2, -63.8].forEach((sz) => {
+    const walk = new THREE.Mesh(new THREE.BoxGeometry(176, 0.09, 2.4), mats.sidewalkStone);
+    walk.position.set(22, 0.045, sz);
+    walk.receiveShadow = true;
+    group.add(walk);
+  });
+
+  // 5. Instanced Haussmannian City Blocks (Stone facades, 3D cornices, iron balconies, Mansard zinc roofs, dormers & chimneys)
   const buildingSpots: { x: number; z: number; w: number; h: number; d: number; rotY: number }[] = [];
-  const keepClear = [
-    { x: -88, z: 56, r: 42 },  // Eiffel + Champ de Mars
-    { x: -88, z: 95, r: 25 },
-    { x: -95, z: -68, r: 34 }, // Arc de Triomphe
-    { x: -26, z: -24, r: 32 }, // Concorde
-    { x: 36, z: -34, r: 40 },  // Louvre
-    { x: 2, z: -30, r: 22 },   // Tuileries
-    { x: 86, z: 12, r: 36 },   // Notre-Dame / Ile de la Cite
-    { x: 56, z: -108, r: 36 }, // Montmartre
-    { x: 56, z: -72, r: 16 },  // Montmartre stairs
-    // Road corridors
-    { x: -60, z: -46, r: 16 },
-    { x: -40, z: 4, r: 16 },
-    { x: -88, z: 6, r: 16 },
-    { x: 16, z: 14, r: 16 },
-    { x: 62, z: 12, r: 16 },
+  const buildingColliders: BoxCollider[] = [];
+  const keepClear: { x: number; z: number; r: number }[] = [
+    { x: -88, z: 56, r: 44 },  // Eiffel + Champ de Mars
+    { x: -88, z: 95, r: 28 },
+    { x: -95, z: -68, r: 36 }, // Arc de Triomphe
+    { x: -26, z: -24, r: 34 }, // Concorde
+    { x: 36, z: -34, r: 42 },  // Louvre
+    { x: 2, z: -30, r: 24 },   // Tuileries
+    { x: 86, z: 12, r: 38 },   // Notre-Dame / Ile de la Cite
+    { x: 56, z: -108, r: 38 }, // Montmartre
+    { x: 56, z: -72, r: 18 },  // Montmartre stairs
+    // Road corridors & bridges
+    { x: -60, z: -46, r: 18 },
+    { x: -40, z: 4, r: 18 },
+    { x: -88, z: 6, r: 18 },
+    { x: 16, z: 14, r: 18 },
+    { x: 62, z: 12, r: 18 },
     // Enterable storefront footprints
-    { x: -4, z: -68, r: 16 },
-    { x: 34, z: -73, r: 16 },
+    { x: -66, z: 62, r: 16 },
+    { x: -4, z: -68, r: 18 },
+    { x: 34, z: -73, r: 18 },
   ];
 
-  // Deterministic grid of Parisian blocks
+  for (const g of GARAGE_SPOTS) keepClear.push({ x: g.position[0], z: g.position[2], r: 14 });
+  for (const r of STUNT_RAMPS) keepClear.push({ x: r.position[0], z: r.position[2], r: 15 });
+  for (const m of METRO_STATIONS) keepClear.push({ x: m.position[0], z: m.position[2], r: 13 });
+  for (const v of VELIB_STATIONS) keepClear.push({ x: v.position[0], z: v.position[2], r: 12 });
+  for (const t of TERRACE_SPOTS) keepClear.push({ x: t.position[0], z: t.position[2], r: 13 });
+  for (const sr of SPEED_RADARS) keepClear.push({ x: sr.position[0], z: sr.position[2], r: 11 });
+  for (const rw of ROADWORK_ZONES) keepClear.push({ x: rw.position[0], z: rw.position[2], r: 12 });
+  for (const rb of ROADBLOCK_SPOTS) keepClear.push({ x: rb.position[0], z: rb.position[2], r: 14 });
+  for (const mis of MISSIONS) {
+    keepClear.push({ x: mis.startPos[0], z: mis.startPos[2], r: 14 });
+    for (const step of mis.steps) {
+      keepClear.push({ x: step.target[0], z: step.target[2], r: 14 });
+    }
+  }
+
+  // Deterministic grid of Parisian Haussmann blocks
   for (let gx = -165; gx <= 165; gx += 22) {
     for (let gz = -155; gz <= 135; gz += 22) {
-      const jitterX = Math.sin(gx * 0.7 + gz * 0.3) * 2.5;
-      const jitterZ = Math.cos(gx * 0.4 - gz * 0.8) * 2.5;
+      const jitterX = Math.sin(gx * 0.7 + gz * 0.3) * 2.2;
+      const jitterZ = Math.cos(gx * 0.4 - gz * 0.8) * 2.2;
       const bx = gx + jitterX;
       const bz = gz + jitterZ;
 
       if (isInSeineWater(bx, bz) || isOnIleDeLaCite(bx, bz)) continue;
-      if (Math.abs(bz - seineCenterZ(bx)) < 20) continue;
-      if (Math.abs(bz + 58) < 10 && bx > -65 && bx < 110) continue; // Rue de Rivoli
+      if (Math.abs(bz - seineCenterZ(bx)) < 21) continue;
+      if (Math.abs(bz + 58) < 13 && bx > -72 && bx < 115) continue; // Rue de Rivoli boulevard
+      if (distPointToSegmentSq(bx, bz, -95, -68, -26, -24) < 18 * 18) continue; // Champs-Élysées axis
+      if (Math.abs(bx + 88) < 17 && bz > -8 && bz < 116) continue; // Eiffel -> Pont d'Iéna axis
 
       let blocked = false;
       for (const k of keepClear) {
@@ -232,46 +430,201 @@ export function buildParisCity(mats: ParisMaterials): CityBuildResult {
       }
       if (blocked) continue;
 
-      const h = 11 + ((Math.abs(gx * 7 + gz * 13) % 5) * 1.4);
-      const w = 12 + (Math.abs(gx + gz) % 4);
-      const d = 12 + (Math.abs(gx - gz) % 4);
+      const h = 11.8 + ((Math.abs(gx * 7 + gz * 13) % 4) * 1.45);
+      const w = 11.6 + (Math.abs(gx + gz) % 3) * 1.2;
+      const d = 11.6 + (Math.abs(gx - gz) % 3) * 1.2;
       buildingSpots.push({ x: bx, z: bz, w, h, d, rotY: 0 });
+      buildingColliders.push({
+        minX: bx - w * 0.5,
+        maxX: bx + w * 0.5,
+        minZ: bz - d * 0.5,
+        maxZ: bz + d * 0.5,
+      });
     }
   }
 
+  const count = buildingSpots.length;
   const hausBodyGeo = new THREE.BoxGeometry(1, 1, 1);
-  const hausRoofGeo = new THREE.CylinderGeometry(0.45, 0.72, 1, 4);
+  const hausCorniceGeo = new THREE.BoxGeometry(1, 1, 1);
+  const hausBalconyGeo = new THREE.BoxGeometry(1, 1, 1);
+  // Sloped 45° Mansard zinc roof frustum + flat slate crown
+  const hausRoofGeo = new THREE.CylinderGeometry(0.55, 0.72, 1, 4);
   hausRoofGeo.rotateY(Math.PI / 4);
+  const hausCrownGeo = new THREE.BoxGeometry(1, 1, 1);
+  const hausDormerGeo = new THREE.BoxGeometry(1, 1, 1);
+  const hausChimneyGeo = new THREE.BoxGeometry(1, 1, 1);
 
-  const hausBodies = new THREE.InstancedMesh(hausBodyGeo, mats.haussmannFacade, buildingSpots.length);
-  const hausRoofs = new THREE.InstancedMesh(hausRoofGeo, mats.zincRoof, buildingSpots.length);
+  const hausBodies = new THREE.InstancedMesh(hausBodyGeo, mats.haussmannFacade, count);
+  const hausLowerCornices = new THREE.InstancedMesh(hausCorniceGeo, mats.limestone, count);
+  const hausUpperCornices = new THREE.InstancedMesh(hausCorniceGeo, mats.limestone, count);
+  const hausBalconies = new THREE.InstancedMesh(hausBalconyGeo, mats.wroughtIron, count);
+  const hausRoofs = new THREE.InstancedMesh(hausRoofGeo, mats.zincRoof, count);
+  const hausCrowns = new THREE.InstancedMesh(hausCrownGeo, mats.slateRoof, count);
+  const hausDormers = new THREE.InstancedMesh(hausDormerGeo, mats.limestone, count * 2);
+  const hausChimneys = new THREE.InstancedMesh(hausChimneyGeo, mats.terracottaChimney, count * 2);
+
   hausBodies.castShadow = true;
   hausBodies.receiveShadow = true;
   hausRoofs.castShadow = true;
+  hausUpperCornices.castShadow = true;
 
   buildingSpots.forEach((b, idx) => {
     const gy = groundHeightAt(b.x, b.z);
+
+    // Main Lutetian stone elevation
     _dummy.position.set(b.x, gy + b.h * 0.5, b.z);
     _dummy.rotation.set(0, b.rotY, 0);
     _dummy.scale.set(b.w, b.h, b.d);
     _dummy.updateMatrix();
     hausBodies.setMatrixAt(idx, _dummy.matrix);
 
-    const tint = 0.94 + (idx % 5) * 0.025;
-    _color.setRGB(tint, tint * 0.98, tint * 0.95);
+    const tint = 0.94 + (idx % 5) * 0.022;
+    _color.setRGB(tint, tint * 0.985, tint * 0.955);
     hausBodies.setColorAt(idx, _color);
 
-    _dummy.position.set(b.x, gy + b.h + 1.4, b.z);
-    _dummy.scale.set(b.w * 0.98, 2.8, b.d * 0.98);
+    // 2nd-floor projecting stone balcony cornice (piano nobile)
+    _dummy.position.set(b.x, gy + b.h * 0.42, b.z);
+    _dummy.scale.set(b.w + 0.65, 0.32, b.d + 0.65);
+    _dummy.updateMatrix();
+    hausLowerCornices.setMatrixAt(idx, _dummy.matrix);
+
+    // 5th-floor continuous Haussmann cornice (corniche filante)
+    _dummy.position.set(b.x, gy + b.h - 0.15, b.z);
+    _dummy.scale.set(b.w + 0.85, 0.42, b.d + 0.85);
+    _dummy.updateMatrix();
+    hausUpperCornices.setMatrixAt(idx, _dummy.matrix);
+
+    // Wrought-iron balcony band at 2nd floor
+    _dummy.position.set(b.x, gy + b.h * 0.42 + 0.48, b.z);
+    _dummy.scale.set(b.w + 0.58, 0.45, b.d + 0.58);
+    _dummy.updateMatrix();
+    hausBalconies.setMatrixAt(idx, _dummy.matrix);
+
+    // Sloped zinc Mansard roof + flat slate upper terrace
+    const roofH = 2.85;
+    _dummy.position.set(b.x, gy + b.h + roofH * 0.5, b.z);
+    _dummy.scale.set(b.w * 0.99, roofH, b.d * 0.99);
     _dummy.updateMatrix();
     hausRoofs.setMatrixAt(idx, _dummy.matrix);
+
+    _dummy.position.set(b.x, gy + b.h + roofH + 0.12, b.z);
+    _dummy.scale.set(b.w * 0.72, 0.25, b.d * 0.72);
+    _dummy.updateMatrix();
+    hausCrowns.setMatrixAt(idx, _dummy.matrix);
+
+    // Two limestone Mansard dormer windows (lucarnes) on North/South faces
+    [-b.d * 0.43, b.d * 0.43].forEach((dz, di) => {
+      _dummy.position.set(b.x + (di === 0 ? -b.w * 0.18 : b.w * 0.18), gy + b.h + 1.05, b.z + dz);
+      _dummy.scale.set(1.4, 1.35, 0.85);
+      _dummy.updateMatrix();
+      hausDormers.setMatrixAt(idx * 2 + di, _dummy.matrix);
+    });
+
+    // Two terracotta Parisian chimney clusters (cheminées parisiennes)
+    [-0.24, 0.24].forEach((cxFrac, ci) => {
+      _dummy.position.set(
+        b.x + b.w * cxFrac,
+        gy + b.h + roofH + 0.75,
+        b.z + (ci === 0 ? -b.d * 0.2 : b.d * 0.2)
+      );
+      _dummy.scale.set(0.9, 1.25, 0.65);
+      _dummy.updateMatrix();
+      hausChimneys.setMatrixAt(idx * 2 + ci, _dummy.matrix);
+    });
   });
-  hausBodies.instanceMatrix.needsUpdate = true;
-  if (hausBodies.instanceColor) hausBodies.instanceColor.needsUpdate = true;
-  hausRoofs.instanceMatrix.needsUpdate = true;
-  hausBodies.computeBoundingSphere();
-  hausRoofs.computeBoundingSphere();
-  group.add(hausBodies, hausRoofs);
+
+  [
+    hausBodies,
+    hausLowerCornices,
+    hausUpperCornices,
+    hausBalconies,
+    hausRoofs,
+    hausCrowns,
+    hausDormers,
+    hausChimneys,
+  ].forEach((mesh) => {
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  });
+  group.add(
+    hausBodies,
+    hausLowerCornices,
+    hausUpperCornices,
+    hausBalconies,
+    hausRoofs,
+    hausCrowns,
+    hausDormers,
+    hausChimneys
+  );
+
+  // Iconic Haussmann Corner Rotundas (Immeubles d'angle avec coupole en zinc) at key boulevard junctions
+  const rotundaSpots: [number, number][] = [
+    [-48, -68], // Angle Champs-Élysées Nord
+    [-12, -46], // Angle Concorde / Rivoli
+    [16, -68],  // Angle Louvre / Rivoli
+    [-64, 44],  // Angle Champ-de-Mars / Quais
+  ];
+  for (const [rx, rz] of rotundaSpots) {
+    const gy = Math.max(0, groundHeightAt(rx, rz));
+    const rot = new THREE.Group();
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.4, 13.4, 16), mats.haussmannFacade);
+    drum.position.y = 6.7;
+    drum.castShadow = true;
+    drum.receiveShadow = true;
+    const cornLow = new THREE.Mesh(new THREE.CylinderGeometry(4.55, 4.55, 0.34, 16), mats.limestone);
+    cornLow.position.y = 5.6;
+    const cornTop = new THREE.Mesh(new THREE.CylinderGeometry(4.65, 4.65, 0.42, 16), mats.limestone);
+    cornTop.position.y = 13.3;
+    const cupola = new THREE.Mesh(
+      new THREE.SphereGeometry(4.25, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      mats.zincRoof
+    );
+    cupola.position.y = 13.5;
+    cupola.castShadow = true;
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.8, 8), mats.brushedGold);
+    finial.position.y = 18.2;
+    rot.add(drum, cornLow, cornTop, cupola, finial);
+    rot.position.set(rx, gy, rz);
+    group.add(rot);
+
+    buildingColliders.push({
+      minX: rx - 4.4,
+      maxX: rx + 4.4,
+      minZ: rz - 4.4,
+      maxZ: rz + 4.4,
+    });
+  }
+
+  // Parisian Colonnes Morris (iconic emerald green theater poster columns)
+  const morrisCoords: [number, number][] = [
+    [-70, -52],
+    [-12, -52],
+    [12, -52],
+    [-68, 46],
+    [52, -62],
+  ];
+  const morrisBodyGeo = new THREE.CylinderGeometry(0.62, 0.68, 2.7, 12);
+  const morrisDomeGeo = new THREE.ConeGeometry(0.86, 1.05, 12);
+  const morrisMat = new THREE.MeshStandardMaterial({ color: 0x165b44, roughness: 0.42, metalness: 0.35 });
+  const morrisBodies = new THREE.InstancedMesh(morrisBodyGeo, morrisMat, morrisCoords.length);
+  const morrisDomes = new THREE.InstancedMesh(morrisDomeGeo, mats.brushedGold, morrisCoords.length);
+  morrisCoords.forEach(([mx, mz], i) => {
+    const gy = Math.max(0, groundHeightAt(mx, mz));
+    _dummy.position.set(mx, gy + 1.35, mz);
+    _dummy.rotation.set(0, 0, 0);
+    _dummy.scale.set(1, 1, 1);
+    _dummy.updateMatrix();
+    morrisBodies.setMatrixAt(i, _dummy.matrix);
+    _dummy.position.set(mx, gy + 3.15, mz);
+    _dummy.updateMatrix();
+    morrisDomes.setMatrixAt(i, _dummy.matrix);
+  });
+  morrisBodies.instanceMatrix.needsUpdate = true;
+  morrisDomes.instanceMatrix.needsUpdate = true;
+  morrisBodies.computeBoundingSphere();
+  morrisDomes.computeBoundingSphere();
+  group.add(morrisBodies, morrisDomes);
 
   // 6. Instanced Parisian Chestnut Trees (Champs-Élysées, Champ-de-Mars, Quais, Tuileries)
   const treeCoords: [number, number][] = [];
@@ -427,5 +780,5 @@ export function buildParisCity(mats: ParisMaterials): CityBuildResult {
     discoveryRings.set(id, rMesh);
   }
 
-  return { group, medallionMeshes, bateaux, discoveryRings };
+  return { group, medallionMeshes, bateaux, discoveryRings, buildingColliders };
 }
